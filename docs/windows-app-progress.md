@@ -14,6 +14,11 @@ Implemented:
 - Sketch (`.ino`) and BIN file pickers.
 - Core validation services for partition CSV alignment, overlap, Flash boundaries, and app-only BIN magic/slot size.
 - Initial unit tests and Windows CI workflow for test/build/publish.
+- Full sketch staging with validation and a selected sketch-local `partitions.csv` (confirmed against Arduino ESP32 Core 2.0.9 platform hooks).
+- Safe process execution using argument lists (no shell interpolation), output capture, and process-tree cancellation.
+- Arduino CLI compile/upload command builders with explicit FQBN, build directory, COM port, and the Factory's async ElegantOTA compile flag.
+
+Verified in Windows CI: 9 Core tests pass; the WPF app publishes as a self-contained `win-x64` artifact.
 
 Not enabled yet:
 - Arduino CLI / esptool provisioning and version verification.
