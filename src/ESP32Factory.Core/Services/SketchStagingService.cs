@@ -1,5 +1,3 @@
-using ESP32Factory.Core.Services;
-
 namespace ESP32Factory.Core.Services;
 
 public sealed record SketchStagingResult(
@@ -53,7 +51,7 @@ public static class SketchStagingService
             foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
             {
                 var relative = Path.GetRelativePath(source, file);
-                if (relative.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+                if (relative.Split([Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar])
                     .Any(part => part.Equals(".git", StringComparison.OrdinalIgnoreCase)))
                     continue;
 
