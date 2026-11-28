@@ -1,0 +1,11 @@
+# .NET build outputs
+**/bin/
+**/obj/
+.vs/
+*.user
+*.suo
+
+# Local publish and toolchain cache
+/artifacts/
+/toolchain/
+/.local/
