@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using ESP32Factory.Core.Models;
@@ -35,8 +36,8 @@ public sealed class ExternalProcessRunner
 
         var stdout = new StringBuilder();
         var stderr = new StringBuilder();
-        var stdoutTask = PumpAsync(process.StandardOutput, stdout, output, cancellationToken);
-        var stderrTask = PumpAsync(process.StandardError, stderr, output, cancellationToken);
+        var stdoutTask = PumpAsync(process.StandardOutput, stdout, output);
+        var stderrTask = PumpAsync(process.StandardError, stderr, output);
 
         try
         {
@@ -48,8 +49,10 @@ public sealed class ExternalProcessRunner
             {
                 if (!process.HasExited) process.Kill(entireProcessTree: true);
             }
-            catch (InvalidOperationException) { }
+            catch (Exception ex) when (ex is InvalidOperationException or Win32Exception) { }
+
             await process.WaitForExitAsync(CancellationToken.None).ConfigureAwait(false);
+            await Task.WhenAll(stdoutTask, stderrTask).ConfigureAwait(false);
             throw;
         }
 
@@ -60,10 +63,9 @@ public sealed class ExternalProcessRunner
     private static async Task PumpAsync(
         StreamReader reader,
         StringBuilder destination,
-        IProgress<string>? output,
-        CancellationToken cancellationToken)
+        IProgress<string>? output)
     {
-        while (await reader.ReadLineAsync(cancellationToken).ConfigureAwait(false) is { } line)
+        while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
         {
             destination.AppendLine(line);
             output?.Report(line);
