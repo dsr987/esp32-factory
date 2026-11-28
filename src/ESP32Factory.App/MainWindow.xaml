@@ -82,7 +82,7 @@
                         <TextBlock Text="Собрать и прошить" FontSize="18" FontWeight="SemiBold" Margin="0,9,0,5" />
                         <TextBlock Text="{Binding SelectedSketch}" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MinHeight="34" />
-                        <Button Content="Выбрать скетч…" Margin="0,12,0,0" IsEnabled="False" />
+                        <Button Content="Выбрать скетч…" Margin="0,12,0,0" Command="{Binding SelectSketchCommand}" />
                         <Button Content="Собрать и прошить" Margin="0,8,0,0"
                                 Command="{Binding BuildFlashCommand}" IsEnabled="{Binding CanUseOperations}" />
                     </StackPanel>
@@ -95,7 +95,7 @@
                         <TextBlock Text="Прошить BIN" FontSize="18" FontWeight="SemiBold" Margin="0,9,0,5" />
                         <TextBlock Text="{Binding SelectedBin}" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MinHeight="34" />
-                        <Button Content="Выбрать BIN…" Margin="0,12,0,0" IsEnabled="False" />
+                        <Button Content="Выбрать BIN…" Margin="0,12,0,0" Command="{Binding SelectBinCommand}" />
                         <Button Content="Прошить BIN" Margin="0,8,0,0"
                                 Command="{Binding FlashBinCommand}" IsEnabled="{Binding CanUseOperations}" />
                     </StackPanel>
@@ -108,7 +108,7 @@
                         <TextBlock Text="Factory Reset" FontSize="18" FontWeight="SemiBold" Margin="0,9,0,5" />
                         <TextBlock Text="Полное стирание Flash и установка Factory-образа." Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MinHeight="34" />
-                        <ComboBox ItemsSource="{Binding Layouts}" SelectedIndex="0" Margin="0,12,0,0"
+                        <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout}" Margin="0,12,0,0"
                                   IsEnabled="{Binding CanUseOperations}" />
                         <Button Content="Factory Reset…" Margin="0,8,0,0"
                                 Command="{Binding FactoryResetCommand}" IsEnabled="{Binding CanUseOperations}" />
