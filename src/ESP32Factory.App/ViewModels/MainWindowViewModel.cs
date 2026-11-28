@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
+using Microsoft.Win32;
 using ESP32Factory.App.Commands;
 using ESP32Factory.App.Services;
 using ESP32Factory.Core.Models;
@@ -17,6 +18,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _status = "Готово к работе";
     private string _selectedSketch = "Скетч не выбран";
     private string _selectedBin = "BIN-файл не выбран";
+    private string _selectedLayout = "Basic";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -71,10 +73,19 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         set => Set(ref _selectedBin, value);
     }
 
+    public string SelectedLayout
+    {
+        get => _selectedLayout;
+        set => Set(ref _selectedLayout, value);
+    }
+
     public string BoardStatus => SelectedBoard.Status;
-    public bool CanUseOperations => SelectedBoard.IsReady;
+    // Flashing buttons remain disabled until a matching, tested toolchain is wired in.
+    public bool CanUseOperations => false;
 
     public ICommand RefreshPortsCommand { get; }
+    public ICommand SelectSketchCommand { get; }
+    public ICommand SelectBinCommand { get; }
     public ICommand BuildFlashCommand { get; }
     public ICommand FlashBinCommand { get; }
     public ICommand FactoryResetCommand { get; }
@@ -82,12 +93,42 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public MainWindowViewModel()
     {
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
-        BuildFlashCommand = new RelayCommand(() => Log("Сборка и прошивка будут подключены на следующем этапе."), () => CanUseOperations);
-        FlashBinCommand = new RelayCommand(() => Log("Проверка и запись BIN будут подключены на следующем этапе."), () => CanUseOperations);
-        FactoryResetCommand = new RelayCommand(() => Log("Factory Reset будет подключён после подготовки отдельных Factory-образов."), () => CanUseOperations);
+        SelectSketchCommand = new RelayCommand(SelectSketch);
+        SelectBinCommand = new RelayCommand(SelectBin);
+        BuildFlashCommand = new RelayCommand(() => Log("Операция пока недоступна: движок сборки и прошивки ещё не подключён."));
+        FlashBinCommand = new RelayCommand(() => Log("Операция пока недоступна: движок записи BIN ещё не подключён."));
+        FactoryResetCommand = new RelayCommand(() => Log("Factory Reset станет доступен после подготовки и проверки отдельных Factory-образов."));
         RefreshPorts();
-        Log("ESP32 Factory Desktop запущен.");
-        Log("Для ESP32-C3 и ESP32-S3 операции пока заблокированы: нет проверенных таблиц и Factory-образов.");
+        Log("ESP32 Factory Desktop запущен. Интерфейс и базовые проверки добавлены.");
+        Log("Прошивочные операции пока заблокированы до подключения и тестирования движка.");
+    }
+
+    private void SelectSketch()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите основной файл скетча",
+            Filter = "Arduino sketch (*.ino)|*.ino",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        SelectedSketch = Path.GetDirectoryName(dialog.FileName) ?? dialog.FileName;
+        Log($"Выбран каталог скетча: {SelectedSketch}");
+    }
+
+    private void SelectBin()
+    {
+        var dialog = new OpenFileDialog
+        {
+            Title = "Выберите app-only BIN",
+            Filter = "Firmware image (*.bin)|*.bin",
+            CheckFileExists = true
+        };
+        if (dialog.ShowDialog() != true) return;
+
+        SelectedBin = dialog.FileName;
+        Log($"Выбран BIN: {SelectedBin}");
     }
 
     private void RefreshPorts()
