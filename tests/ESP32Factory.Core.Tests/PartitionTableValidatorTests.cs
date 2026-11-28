@@ -18,7 +18,7 @@ public class PartitionTableValidatorTests
     {
         var result = PartitionTableValidator.Validate(ValidBasic, 0x400000);
         Assert.True(result.IsValid);
-        Assert.Equal(0x140000, result.OtaSlotSize);
+        Assert.Equal(0x140000L, result.OtaSlotSize);
     }
 
     [Fact]
