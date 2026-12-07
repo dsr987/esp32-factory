@@ -1,0 +1,58 @@
+namespace ESP32Factory.App.Services;
+
+public sealed record ToolchainPaths(
+    string? ArduinoCli,
+    string? Esptool,
+    string? BootApp0,
+    string PartitionDirectory)
+{
+    public bool CanBuild => ArduinoCli is not null;
+    public bool CanFlash => Esptool is not null && BootApp0 is not null;
+}
+
+public static class ToolchainLocator
+{
+    public static ToolchainPaths Locate()
+    {
+        var appRoot = AppContext.BaseDirectory;
+        var localRoot = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "ESP32Factory", "toolchain");
+        var arduinoData = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Arduino15");
+
+        var cli = FirstExisting(
+            Path.Combine(appRoot, "tools", "arduino-cli.exe"),
+            Path.Combine(localRoot, "arduino-cli.exe"));
+
+        var esptool = FirstExisting(
+            Path.Combine(appRoot, "tools", "esptool.exe"),
+            Path.Combine(localRoot, "esptool.exe"),
+            Path.Combine(appRoot, "esptool-windows-amd64", "esptool.exe"))
+            ?? FindLatest(Path.Combine(arduinoData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
+
+        var bootApp0 = FirstExisting(
+            Path.Combine(appRoot, "tools", "boot_app0.bin"),
+            Path.Combine(localRoot, "boot_app0.bin"),
+            Path.Combine(arduinoData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"));
+
+        return new ToolchainPaths(
+            cli,
+            esptool,
+            bootApp0,
+            Path.Combine(appRoot, "partitions"));
+    }
+
+    private static string? FirstExisting(params string[] paths) =>
+        paths.FirstOrDefault(File.Exists);
+
+    private static string? FindLatest(string root, string fileName)
+    {
+        if (!Directory.Exists(root)) return null;
+        return Directory.EnumerateDirectories(root)
+            .OrderByDescending(Path.GetFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(x => Path.Combine(x, fileName))
+            .FirstOrDefault(File.Exists);
+    }
+}
