@@ -27,6 +27,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        board: [esp32, esp32c3, esp32s3]
+        layout: [basic, extended]
         include:
           - board: esp32
             fqbn: esp32:esp32:esp32
@@ -43,7 +45,6 @@ jobs:
             flash: 16M
             chip: esp32s3
             boot_offset: "0x0"
-        layout: [basic, extended]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
