@@ -6,27 +6,47 @@ Development branch: `feature/windows-desktop-app`
 
 Implemented:
 - .NET 8 WPF desktop application project.
-- Dark, compact main window with board, Flash capacity, COM port, operation cards, and log panel.
+- Dark main window with board, Flash capacity, COM port, operation cards, and log panel.
 - Board catalog entries for classic ESP32, ESP32-C3, and ESP32-S3.
-- Classic ESP32 4 MiB profile marked as the first supported target.
-- C3 and S3 selection profiles, with flashing deliberately blocked until their partition tables and matching Factory images exist.
 - COM-port enumeration and manual port selection.
 - Sketch (`.ino`) and BIN file pickers.
 - Core validation services for partition CSV alignment, overlap, Flash boundaries, and app-only BIN magic/slot size.
 - Initial unit tests and Windows CI workflow for test/build/publish.
-- Full sketch staging with validation and a selected sketch-local `partitions.csv` (confirmed against Arduino ESP32 Core 2.0.9 platform hooks).
-- Safe process execution using argument lists (no shell interpolation), output capture, and process-tree cancellation.
-- Arduino CLI compile/upload command builders with explicit FQBN, build directory, COM port, and the Factory's async ElegantOTA compile flag.
+- Full sketch staging with validation and selected sketch-local `partitions.csv`.
+- Safe process execution using argument lists, output capture, and process-tree cancellation.
+- Arduino CLI compile/upload command builders.
 
-Verified in Windows CI: 9 Core tests pass; the WPF app publishes as a self-contained `win-x64` artifact.
+## Milestone 2 — operation engine foundation
 
-Not enabled yet:
-- Arduino CLI / esptool provisioning and version verification.
-- Actual sketch compilation and serial upload.
-- App-only BIN flashing and OTA metadata handling.
-- Factory Reset, full Flash erase, and board-specific Factory image matrix.
-- Full bundled toolchain and release ZIP.
+Implemented on `feature/windows-desktop-app`:
+- Imported the current C3 and S3 partition CSV profiles from the repository's main branch.
+- Expanded board profile resolution for ESP32, ESP32-C3, and ESP32-S3 with explicit Flash-size validation.
+- Added deterministic mapping from board / Flash / layout to the exact partition CSV.
+- Added Factory image naming rules. S3 Factory Reset is deliberately limited to the 16 MB image produced by the current Factory CI; 4 MB and 8 MB S3 profiles do not expose Factory Reset.
+- Added esptool command builders for app-only BIN writes, full Flash erase, and merged Factory image writes.
+- Added tests for board-profile mapping and esptool command construction.
+- Added toolchain discovery for app-local files and the Arduino15 ESP32 Core 2.0.9 installation.
+- Connected the WPF operation cards to asynchronous workflows:
+  - Build & Flash stages the complete sketch, validates the selected partition table, compiles with Arduino CLI, then uploads over the selected COM port.
+  - Flash BIN validates ESP image magic and OTA slot size, then writes `boot_app0.bin` and the app image to the same offsets used by the BAT flasher.
+  - Factory Reset requires a matching image, asks for destructive confirmation, erases Flash, then writes the merged image.
+- Operation buttons are enabled only when the required files, profile, and COM port are available. Missing toolchain/image files keep the relevant operation disabled.
+- The UI displays the detected toolchain state.
 
-Safety:
-- Flashing controls remain disabled until the matching operation engines and images are implemented and tested. The UI does not pretend that selecting a board profile means its flashing workflow is ready.
-- Existing BAT workflows and Factory images are preserved.
+## Remaining work
+
+- Add first-run toolchain provisioning: download/verify Arduino CLI and install the pinned ESP32 Core 2.0.9 plus required libraries.
+- Package app-local Arduino CLI, esptool, boot_app0, partition tables, and board-specific Factory images into a release bundle.
+- Add settings / toolchain repair page and persistent board/layout selection.
+- Improve COM-port identification and error classification.
+- Add cancellation/progress UI and structured operation logs.
+- Verify real serial flashing on classic ESP32, ESP32-C3, and ESP32-S3 hardware before marking each profile fully tested.
+
+## Safety constraints
+
+- Existing BAT workflows and Factory images remain untouched on `main`.
+- Desktop application work stays isolated on this branch until reviewed.
+- A board/Flash/layout combination must resolve to an exact CSV and matching Factory image before Factory Reset can run.
+- Factory Reset erases NVS and all existing firmware; the app asks for explicit confirmation.
+- The app never reports success unless the external process exits with code 0.
+- Physical hardware validation is not yet complete.
