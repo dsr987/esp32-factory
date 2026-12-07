@@ -84,7 +84,7 @@
                                    TextWrapping="Wrap" MinHeight="34" />
                         <Button Content="Выбрать скетч…" Margin="0,12,0,0" Command="{Binding SelectSketchCommand}" />
                         <Button Content="Собрать и прошить" Margin="0,8,0,0"
-                                Command="{Binding BuildFlashCommand}" IsEnabled="{Binding CanUseOperations}" />
+                                Command="{Binding BuildFlashCommand}" IsEnabled="{Binding CanBuildFlash}" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="1" Background="{StaticResource PanelBrush}" CornerRadius="12"
@@ -97,7 +97,7 @@
                                    TextWrapping="Wrap" MinHeight="34" />
                         <Button Content="Выбрать BIN…" Margin="0,12,0,0" Command="{Binding SelectBinCommand}" />
                         <Button Content="Прошить BIN" Margin="0,8,0,0"
-                                Command="{Binding FlashBinCommand}" IsEnabled="{Binding CanUseOperations}" />
+                                Command="{Binding FlashBinCommand}" IsEnabled="{Binding CanFlashBin}" />
                     </StackPanel>
                 </Border>
                 <Border Grid.Column="2" Background="{StaticResource PanelBrush}" CornerRadius="12"
@@ -109,9 +109,9 @@
                         <TextBlock Text="Полное стирание Flash и установка Factory-образа." Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MinHeight="34" />
                         <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout}" Margin="0,12,0,0"
-                                  IsEnabled="{Binding CanUseOperations}" />
+                                  IsEnabled="True" />
                         <Button Content="Factory Reset…" Margin="0,8,0,0"
-                                Command="{Binding FactoryResetCommand}" IsEnabled="{Binding CanUseOperations}" />
+                                Command="{Binding FactoryResetCommand}" IsEnabled="{Binding CanFactoryReset}" />
                     </StackPanel>
                 </Border>
             </Grid>
