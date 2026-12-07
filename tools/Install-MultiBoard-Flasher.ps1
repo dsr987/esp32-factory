@@ -4,7 +4,7 @@ param(
 
 $ErrorActionPreference = "Stop"
 $Repository = "https://github.com/dsr987/esp32-factory.git"
-$ReleaseApi = "https://api.github.com/repos/dsr987/esp32-factory/releases/tags/multiboard-v1.1.0"
+$ReleaseApi = "https://api.github.com/repos/dsr987/esp32-factory/releases/tags/multiboard-v1.1.1"
 $TargetDirectory = [System.IO.Path]::GetFullPath($TargetDirectory)
 $ParentDirectory = Split-Path -Parent $TargetDirectory
 $SourceDirectory = Join-Path $ParentDirectory "esp32-factory-source"
