@@ -135,7 +135,7 @@
         </Grid>
 
         <DockPanel Grid.Row="3" Margin="0,16,0,0">
-            <TextBlock Text="ESP32 Factory  •  early development build"
+            <TextBlock Text="ESP32 Factory  •  operation engine preview"
                        Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding ToolchainStatus}" Foreground="{StaticResource MutedBrush}"
                        HorizontalAlignment="Right" VerticalAlignment="Center" />
