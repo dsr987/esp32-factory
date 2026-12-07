@@ -10,6 +10,7 @@
     <RootNamespace>ESP32Factory.App</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="..\..\partitions\*.csv" Link="partitions\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\ESP32Factory.Core\ESP32Factory.Core.csproj" />
     <PackageReference Include="System.IO.Ports" Version="8.0.0" />
   </ItemGroup>
