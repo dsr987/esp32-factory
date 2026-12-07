@@ -152,6 +152,7 @@ jobs:
           path: |
             dist/factory-*.bin
             dist/partitions-*.bin
+            dist/boot_app0.bin
           if-no-files-found: error
           retention-days: 30
 
@@ -207,12 +208,13 @@ jobs:
       - name: Publish multi-board release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: multiboard-v1.1.0
+          tag_name: multiboard-v1.1.1
           target_commitish: ${{ github.sha }}
-          name: ESP32 Multi-board Factory v1.1.0
+          name: ESP32 Multi-board Factory v1.1.1
           body: |
             Multi-board Factory images for classic ESP32, ESP32-C3 and ESP32-S3.
             Includes Basic and Extended partition layouts, Windows flasher, CSV tables and checksums.
           files: release/ESP32-MultiBoard-Factory.zip
           fail_on_unmatched_files: true
+          overwrite_files: true
           make_latest: false
