@@ -128,10 +128,11 @@ jobs:
             IMAGE_NAME="factory-$BOARD-$LAYOUT.bin"
           fi
 
+          FLASH_ESPTOOL="${FLASH}B"
           python "$ESPTOOL" --chip "$CHIP" merge_bin \
             --target-offset 0x0 \
             -o "dist/$IMAGE_NAME" \
-            --flash_mode dio --flash_freq 40m --flash_size "$FLASH" \
+            --flash_mode dio --flash_freq 40m --flash_size "$FLASH_ESPTOOL" \
             "$BOOT_OFFSET" "$BOOTLOADER" \
             0x8000 "$PARTITIONS" \
             0xE000 "$BOOT_APP0" \
@@ -155,6 +156,9 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Download all target images
         uses: actions/download-artifact@v4
         with:
