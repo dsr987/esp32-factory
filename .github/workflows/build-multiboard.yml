@@ -60,6 +60,9 @@ jobs:
       - name: Install Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
+      - name: Install Python esptool dependency
+        run: python -m pip install pyserial
+
       - name: Install ESP32 core and libraries
         shell: bash
         run: |
