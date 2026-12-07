@@ -193,7 +193,7 @@ jobs:
 
   release:
     needs: bundle
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/feature/multiboard-factory') || (github.event_name == 'workflow_dispatch' && inputs.publish_release == true)
     runs-on: ubuntu-latest
     permissions:
       contents: write
