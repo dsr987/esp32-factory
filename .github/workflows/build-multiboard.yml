@@ -1,0 +1,174 @@
+name: Build Multi-board Factory
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths:
+      - "factory/**"
+      - "partitions/**"
+      - "tools/**"
+      - ".github/workflows/build-multiboard.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: "Publish the tested multi-board bundle as a GitHub Release"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - board: esp32
+            fqbn: esp32:esp32:esp32
+            flash: 4M
+            chip: esp32
+            boot_offset: "0x1000"
+          - board: esp32c3
+            fqbn: esp32:esp32:esp32c3
+            flash: 4M
+            chip: esp32c3
+            boot_offset: "0x0"
+          - board: esp32s3
+            fqbn: esp32:esp32:esp32s3
+            flash: 16M
+            chip: esp32s3
+            boot_offset: "0x0"
+        layout: [basic, extended]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 core and libraries
+        shell: bash
+        run: |
+          set -euo pipefail
+          arduino-cli config init --overwrite
+          arduino-cli config add board_manager.additional_urls https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@2.0.9
+          arduino-cli lib update-index
+          arduino-cli lib install "AsyncTCP@1.1.4"
+          arduino-cli lib install "ESPAsyncWebServer@3.1.0"
+          arduino-cli lib install "ElegantOTA@3.1.0"
+
+      - name: Build Factory image
+        shell: bash
+        env:
+          BOARD: ${{ matrix.board }}
+          FQBN: ${{ matrix.fqbn }}
+          FLASH: ${{ matrix.flash }}
+          CHIP: ${{ matrix.chip }}
+          BOOT_OFFSET: ${{ matrix.boot_offset }}
+          LAYOUT: ${{ matrix.layout }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          STAGE="$RUNNER_TEMP/sketch/factory"
+          BUILD="$RUNNER_TEMP/build"
+          mkdir -p "$STAGE"
+          cp factory/factory.ino "$STAGE/factory.ino"
+
+          case "$BOARD" in
+            esp32) PARTITION="partitions/$LAYOUT.csv" ;;
+            esp32c3) PARTITION="partitions/$LAYOUT-esp32c3-4mb.csv" ;;
+            esp32s3) PARTITION="partitions/$LAYOUT-esp32s3-16mb.csv" ;;
+            *) echo "::error::Unsupported board $BOARD"; exit 1 ;;
+          esac
+          cp "$PARTITION" "$STAGE/partitions.csv"
+
+          arduino-cli compile \
+            --fqbn "$FQBN:FlashSize=$FLASH" \
+            --build-property compiler.cpp.extra_flags="-DELEGANTOTA_USE_ASYNC_WEBSERVER=1" \
+            --build-path "$BUILD" "$STAGE"
+
+          APP="$BUILD/factory.ino.bin"
+          BOOTLOADER="$BUILD/factory.ino.bootloader.bin"
+          PARTITIONS="$BUILD/factory.ino.partitions.bin"
+          ESP32_ROOT="$HOME/.arduino15/packages/esp32/hardware/esp32/2.0.9"
+          BOOT_APP0="$ESP32_ROOT/tools/partitions/boot_app0.bin"
+          ESPTOOL="$(find "$HOME/.arduino15/packages/esp32/tools/esptool_py" -type f -name esptool.py -print -quit)"
+          test -s "$APP"
+          test -s "$BOOTLOADER"
+          test -s "$PARTITIONS"
+          test -s "$BOOT_APP0"
+          test -s "$ESPTOOL"
+
+          if [ "$LAYOUT" = "basic" ]; then SLOT_SIZE=$((0x140000)); else SLOT_SIZE=$((0x1E0000)); fi
+          APP_SIZE="$(stat -c%s "$APP")"
+          if [ "$APP_SIZE" -gt "$SLOT_SIZE" ]; then
+            echo "::error::Factory app ($APP_SIZE bytes) exceeds $LAYOUT OTA slot ($SLOT_SIZE bytes)"
+            exit 1
+          fi
+
+          python "$ESPTOOL" --chip "$CHIP" merge_bin \
+            --target-offset 0x0 \
+            -o "dist/factory-$BOARD-$LAYOUT.bin" \
+            --flash_mode dio --flash_freq 40m --flash_size "$FLASH" \
+            "$BOOT_OFFSET" "$BOOTLOADER" \
+            0x8000 "$PARTITIONS" \
+            0xE000 "$BOOT_APP0" \
+            0x10000 "$APP"
+
+          cp "$PARTITIONS" "dist/partitions-$BOARD-$LAYOUT.bin"
+          echo "$BOARD $FLASH $LAYOUT: app=$APP_SIZE bytes, OTA slot=$SLOT_SIZE bytes"
+
+      - name: Upload per-target image
+        uses: actions/upload-artifact@v4
+        with:
+          name: factory-${{ matrix.board }}-${{ matrix.layout }}
+          path: |
+            dist/factory-*.bin
+            dist/partitions-*.bin
+          if-no-files-found: error
+          retention-days: 30
+
+  bundle:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download all target images
+        uses: actions/download-artifact@v4
+        with:
+          pattern: factory-*
+          path: dist
+          merge-multiple: true
+
+      - name: Add distribution files
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp tools/ESP32-Auto-Flasher.bat dist/
+          cp tools/README.md dist/README-flasher.md
+          cp boot_app0.bin dist/ 2>/dev/null || true
+          mkdir -p dist/partitions
+          cp partitions/*.csv dist/partitions/
+          (cd dist && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
+          cd dist
+          zip -qr ../ESP32-MultiBoard-Factory.zip .
+          cd ..
+
+      - name: Upload complete bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-multiboard-factory
+          path: ESP32-MultiBoard-Factory.zip
+          if-no-files-found: error
+          retention-days: 30
