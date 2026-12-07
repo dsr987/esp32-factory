@@ -1,7 +1,8 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using System.ComponentModel;
+using System.IO;
 using System.Runtime.CompilerServices;
+using System.Windows;
 using System.Windows.Input;
 using Microsoft.Win32;
 using ESP32Factory.App.Commands;
@@ -13,6 +14,13 @@ namespace ESP32Factory.App.ViewModels;
 
 public sealed class MainWindowViewModel : INotifyPropertyChanged
 {
+    private readonly ExternalProcessRunner _processRunner = new();
+    private readonly ToolchainPaths _toolchain = ToolchainLocator.Locate();
+    private readonly string _appRoot = AppContext.BaseDirectory;
+    private readonly string _workRoot = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ESP32Factory", "work");
+
     private BoardProfile _selectedBoard = BoardCatalog.All[0];
     private int _selectedFlashSize = 4;
     private string? _selectedPort;
@@ -20,6 +28,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _selectedSketch = "Скетч не выбран";
     private string _selectedBin = "BIN-файл не выбран";
     private string _selectedLayout = "Basic";
+    private string? _sketchDirectory;
+    private string? _binPath;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -39,7 +49,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             foreach (var size in value.FlashSizesMb) FlashSizes.Add(size);
             SelectedFlashSize = value.FlashSizesMb[0];
             OnPropertyChanged(nameof(BoardStatus));
-            OnPropertyChanged(nameof(CanUseOperations));
+            RefreshCommandStates();
             Log($"Выбрана плата: {value.Name}.");
         }
     }
@@ -47,13 +57,22 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public int SelectedFlashSize
     {
         get => _selectedFlashSize;
-        set => Set(ref _selectedFlashSize, value);
+        set
+        {
+            if (!Set(ref _selectedFlashSize, value)) return;
+            RefreshCommandStates();
+            OnPropertyChanged(nameof(BoardStatus));
+        }
     }
 
     public string? SelectedPort
     {
         get => _selectedPort;
-        set => Set(ref _selectedPort, value);
+        set
+        {
+            if (!Set(ref _selectedPort, value)) return;
+            RefreshCommandStates();
+        }
     }
 
     public string Status
@@ -77,12 +96,51 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public string SelectedLayout
     {
         get => _selectedLayout;
-        set => Set(ref _selectedLayout, value);
+        set
+        {
+            if (!Set(ref _selectedLayout, value)) return;
+            RefreshCommandStates();
+        }
     }
 
     public string BoardStatus => SelectedBoard.Status;
-    // Flashing buttons remain disabled until a matching, tested toolchain is wired in.
-    public bool CanUseOperations => false;
+
+    public string ToolchainStatus =>
+        _toolchain.CanBuild && _toolchain.CanFlash
+            ? "Arduino CLI и esptool обнаружены"
+            : $"Toolchain не полностью настроен: " +
+              $"{(_toolchain.CanBuild ? "" : "нет Arduino CLI; ")}" +
+              $"{(_toolchain.Esptool is null ? "нет esptool; " : "")}" +
+              $"{(_toolchain.BootApp0 is null ? "нет boot_app0.bin" : "")}";
+
+    public bool CanBuildFlash =>
+        SelectedBoard.IsReady &&
+        !string.IsNullOrWhiteSpace(_sketchDirectory) &&
+        Directory.Exists(_sketchDirectory) &&
+        !string.IsNullOrWhiteSpace(SelectedPort) &&
+        _toolchain.ArduinoCli is not null &&
+        File.Exists(BoardCatalog.GetPartitionCsvPath(_appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout));
+
+    public bool CanFlashBin =>
+        SelectedBoard.IsReady &&
+        !string.IsNullOrWhiteSpace(_binPath) &&
+        File.Exists(_binPath) &&
+        !string.IsNullOrWhiteSpace(SelectedPort) &&
+        _toolchain.CanFlash &&
+        File.Exists(BoardCatalog.GetPartitionCsvPath(_appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout));
+
+    public bool CanFactoryReset
+    {
+        get
+        {
+            var imageName = BoardCatalog.GetFactoryImageFileName(SelectedBoard.Id, SelectedFlashSize, SelectedLayout);
+            return SelectedBoard.IsReady &&
+                   imageName is not null &&
+                   File.Exists(Path.Combine(_appRoot, imageName)) &&
+                   !string.IsNullOrWhiteSpace(SelectedPort) &&
+                   _toolchain.Esptool is not null;
+        }
+    }
 
     public ICommand RefreshPortsCommand { get; }
     public ICommand SelectSketchCommand { get; }
@@ -96,12 +154,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
         SelectSketchCommand = new RelayCommand(SelectSketch);
         SelectBinCommand = new RelayCommand(SelectBin);
-        BuildFlashCommand = new RelayCommand(() => Log("Операция пока недоступна: движок сборки и прошивки ещё не подключён."));
-        FlashBinCommand = new RelayCommand(() => Log("Операция пока недоступна: движок записи BIN ещё не подключён."));
-        FactoryResetCommand = new RelayCommand(() => Log("Factory Reset станет доступен после подготовки и проверки отдельных Factory-образов."));
+        BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => CanBuildFlash);
+        FlashBinCommand = new AsyncRelayCommand(FlashBinAsync, () => CanFlashBin);
+        FactoryResetCommand = new AsyncRelayCommand(FactoryResetAsync, () => CanFactoryReset);
         RefreshPorts();
-        Log("ESP32 Factory Desktop запущен. Интерфейс и базовые проверки добавлены.");
-        Log("Прошивочные операции пока заблокированы до подключения и тестирования движка.");
+        Log("ESP32 Factory Desktop запущен.");
+        Log(ToolchainStatus + ".");
+        Log("Поддерживаются профили ESP32, ESP32-C3 и ESP32-S3. Доступность действий зависит от файлов toolchain и Factory-образов.");
     }
 
     private void SelectSketch()
@@ -114,8 +173,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         };
         if (dialog.ShowDialog() != true) return;
 
-        SelectedSketch = Path.GetDirectoryName(dialog.FileName) ?? dialog.FileName;
-        Log($"Выбран каталог скетча: {SelectedSketch}");
+        _sketchDirectory = Path.GetDirectoryName(dialog.FileName);
+        SelectedSketch = _sketchDirectory ?? dialog.FileName;
+        Log($"Выбран каталог скетча: {_sketchDirectory}");
+        RefreshCommandStates();
     }
 
     private void SelectBin()
@@ -128,8 +189,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         };
         if (dialog.ShowDialog() != true) return;
 
+        _binPath = dialog.FileName;
         SelectedBin = dialog.FileName;
-        Log($"Выбран BIN: {SelectedBin}");
+        Log($"Выбран BIN: {_binPath}");
+        RefreshCommandStates();
     }
 
     private void RefreshPorts()
@@ -140,6 +203,149 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             SelectedPort = Ports.FirstOrDefault();
         Status = Ports.Count == 0 ? "Платы не обнаружены" : $"Найдено портов: {Ports.Count}";
         Log(Ports.Count == 0 ? "COM-порты не найдены." : $"Обнаружены порты: {string.Join(", ", Ports)}.");
+        RefreshCommandStates();
+    }
+
+    private async Task BuildFlashAsync()
+    {
+        if (!CanBuildFlash || _toolchain.ArduinoCli is null || _sketchDirectory is null || SelectedPort is null)
+            return;
+
+        try
+        {
+            Status = "Подготовка скетча";
+            Directory.CreateDirectory(_workRoot);
+            var partitionCsv = BoardCatalog.GetPartitionCsvPath(_appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout);
+            var stagingRoot = Path.Combine(_workRoot, "staging");
+            var staged = SketchStagingService.Stage(
+                _sketchDirectory, stagingRoot, partitionCsv, BoardCatalog.GetFlashSizeBytes(SelectedFlashSize));
+            if (!staged.IsValid || staged.StagedDirectory is null)
+                throw new InvalidOperationException(string.Join(Environment.NewLine, staged.Errors));
+
+            var buildDirectory = Path.Combine(_workRoot, "build", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(buildDirectory);
+
+            Status = "Компиляция";
+            Log($"Сборка {SelectedBoard.Name}, Flash {SelectedFlashSize} MB, {SelectedLayout}.");
+            var progress = new Progress<string>(Log);
+            var compile = ArduinoCliCommandBuilder.BuildCompile(
+                _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
+                staged.StagedDirectory, buildDirectory);
+            var compileResult = await _processRunner.RunAsync(compile, progress);
+            if (!compileResult.Succeeded)
+                throw new InvalidOperationException($"Arduino CLI завершился с кодом {compileResult.ExitCode}. Проверьте журнал.");
+
+            Status = "Прошивка";
+            var upload = ArduinoCliCommandBuilder.BuildUpload(
+                _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
+                staged.StagedDirectory, buildDirectory, SelectedPort);
+            var uploadResult = await _processRunner.RunAsync(upload, progress);
+            if (!uploadResult.Succeeded)
+                throw new InvalidOperationException($"Загрузка завершилась с кодом {uploadResult.ExitCode}. Проверьте подключение и BOOT-режим.");
+
+            Status = "Сборка и прошивка завершены";
+            Log("Успешно: скетч собран и загружен.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Ошибка сборки/прошивки";
+            Log($"ОШИБКА: {ex.Message}");
+            MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task FlashBinAsync()
+    {
+        if (!CanFlashBin || _toolchain.Esptool is null || _toolchain.BootApp0 is null ||
+            _binPath is null || SelectedPort is null)
+            return;
+
+        try
+        {
+            var csv = File.ReadAllText(BoardCatalog.GetPartitionCsvPath(
+                _appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout));
+            var partitions = PartitionTableValidator.Validate(csv, BoardCatalog.GetFlashSizeBytes(SelectedFlashSize));
+            if (!partitions.IsValid || partitions.OtaSlotSize is null)
+                throw new InvalidOperationException("Таблица разделов не прошла проверку: " +
+                                                    string.Join("; ", partitions.Errors));
+
+            var validation = FirmwareImageValidator.Validate(_binPath, partitions.OtaSlotSize.Value);
+            if (!validation.IsValid) throw new InvalidOperationException(validation.Message);
+
+            var command = EsptoolCommandBuilder.BuildFlashAppOnly(
+                _toolchain.Esptool, SelectedBoard.Chip, SelectedPort,
+                _toolchain.BootApp0, _binPath, _appRoot);
+            Status = "Прошивка BIN";
+            Log($"Запись app-only BIN в OTA slot 0: {validation.Size:N0} байт.");
+            var result = await _processRunner.RunAsync(command, new Progress<string>(Log));
+            if (!result.Succeeded)
+                throw new InvalidOperationException($"esptool завершился с кодом {result.ExitCode}.");
+
+            Status = "BIN прошит";
+            Log("Успешно: BIN загружен в OTA slot 0.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Ошибка прошивки BIN";
+            Log($"ОШИБКА: {ex.Message}");
+            MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private async Task FactoryResetAsync()
+    {
+        if (!CanFactoryReset || _toolchain.Esptool is null || SelectedPort is null)
+            return;
+
+        var imageName = BoardCatalog.GetFactoryImageFileName(SelectedBoard.Id, SelectedFlashSize, SelectedLayout);
+        if (imageName is null) return;
+        var imagePath = Path.Combine(_appRoot, imageName);
+
+        var answer = MessageBox.Show(
+            $"Будет полностью стёрта Flash платы {SelectedBoard.Name} ({SelectedFlashSize} MB), " +
+            $"включая NVS и Preferences. Затем будет записан образ {imageName}. Продолжить?",
+            "Подтверждение Factory Reset",
+            MessageBoxButton.YesNo,
+            MessageBoxImage.Warning);
+        if (answer != MessageBoxResult.Yes) return;
+
+        try
+        {
+            Status = "Стирание Flash";
+            Log($"Factory Reset: {SelectedBoard.Name}, Flash {SelectedFlashSize} MB, {SelectedLayout}.");
+            var progress = new Progress<string>(Log);
+            var erase = EsptoolCommandBuilder.BuildEraseFlash(
+                _toolchain.Esptool, SelectedBoard.Chip, SelectedPort, _appRoot);
+            var eraseResult = await _processRunner.RunAsync(erase, progress);
+            if (!eraseResult.Succeeded)
+                throw new InvalidOperationException($"Стирание Flash завершилось с кодом {eraseResult.ExitCode}.");
+
+            Status = "Запись Factory";
+            var write = EsptoolCommandBuilder.BuildWriteFactoryImage(
+                _toolchain.Esptool, SelectedBoard.Chip, SelectedPort, imagePath, _appRoot);
+            var writeResult = await _processRunner.RunAsync(write, progress);
+            if (!writeResult.Succeeded)
+                throw new InvalidOperationException($"Запись Factory завершилась с кодом {writeResult.ExitCode}.");
+
+            Status = "Factory установлена";
+            Log("Успешно: Factory-образ записан.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Ошибка Factory Reset";
+            Log($"ОШИБКА: {ex.Message}");
+            MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void RefreshCommandStates()
+    {
+        OnPropertyChanged(nameof(CanBuildFlash));
+        OnPropertyChanged(nameof(CanFlashBin));
+        OnPropertyChanged(nameof(CanFactoryReset));
+        (BuildFlashCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+        (FlashBinCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+        (FactoryResetCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
     }
 
     private void Log(string message)
