@@ -118,9 +118,15 @@ jobs:
             exit 1
           fi
 
+          if [ "$BOARD" = "esp32" ]; then
+            IMAGE_NAME="factory-$LAYOUT.bin"
+          else
+            IMAGE_NAME="factory-$BOARD-$LAYOUT.bin"
+          fi
+
           python "$ESPTOOL" --chip "$CHIP" merge_bin \
             --target-offset 0x0 \
-            -o "dist/factory-$BOARD-$LAYOUT.bin" \
+            -o "dist/$IMAGE_NAME" \
             --flash_mode dio --flash_freq 40m --flash_size "$FLASH" \
             "$BOOT_OFFSET" "$BOOTLOADER" \
             0x8000 "$PARTITIONS" \
@@ -128,6 +134,7 @@ jobs:
             0x10000 "$APP"
 
           cp "$PARTITIONS" "dist/partitions-$BOARD-$LAYOUT.bin"
+          cp "$BOOT_APP0" dist/boot_app0.bin
           echo "$BOARD $FLASH $LAYOUT: app=$APP_SIZE bytes, OTA slot=$SLOT_SIZE bytes"
 
       - name: Upload per-target image
@@ -157,7 +164,6 @@ jobs:
           set -euo pipefail
           cp tools/ESP32-Auto-Flasher.bat dist/
           cp tools/README.md dist/README-flasher.md
-          cp boot_app0.bin dist/ 2>/dev/null || true
           mkdir -p dist/partitions
           cp partitions/*.csv dist/partitions/
           (cd dist && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
@@ -172,3 +178,29 @@ jobs:
           path: ESP32-MultiBoard-Factory.zip
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    needs: bundle
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download complete bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: esp32-multiboard-factory
+          path: release
+
+      - name: Publish multi-board release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: multiboard-v1.1.0
+          target_commitish: ${{ github.sha }}
+          name: ESP32 Multi-board Factory v1.1.0
+          body: |
+            Multi-board Factory images for classic ESP32, ESP32-C3 and ESP32-S3.
+            Includes Basic and Extended partition layouts, Windows flasher, CSV tables and checksums.
+          files: release/ESP32-MultiBoard-Factory.zip
+          fail_on_unmatched_files: true
+          make_latest: false
