@@ -1,39 +1,56 @@
-# Windows flasher
+# Windows multi-board flasher
 
-The BAT file expects the following files in one distribution folder:
+The distribution folder contains the Windows BAT flasher, Arduino CLI (optional), boot_app0.bin, board-specific Factory images and partition tables.
 
-- `ESP32-Auto-Flasher.bat`
-- `arduino-cli.exe` (optional: if it is missing, the BAT offers to download and install it into `%LOCALAPPDATA%\\LegoTechnicESP32`)
-- `factory-basic.bin`
-- `factory-extended.bin`
-- `boot_app0.bin`
-- `partitions/basic.csv`
-- `partitions/extended.csv`
+## Supported profiles
 
-The BAT checks for Arduino ESP32 Core 2.0.9 before each operation. For **Flash project (.ino)** it also checks `AsyncTCP 1.1.4`, `ESPAsyncWebServer 3.1.0`, and `ElegantOTA 3.1.0`. If any dependency is missing or has another version, the script offers to install the required version through Arduino CLI. The ESP32 core's `esptool.exe` is located under the standard Windows Arduino data directory (`%LOCALAPPDATA%\\Arduino15`).
+| Board family | Flash profiles | Factory image names |
+|---|---|---|
+| Classic ESP32 / DevKit | 4 MB | factory-basic.bin, factory-extended.bin |
+| ESP32-C3 | 4 MB | factory-esp32c3-basic.bin, factory-esp32c3-extended.bin |
+| ESP32-S3 | 4 / 8 / 16 MB | factory-esp32s3-basic.bin, factory-esp32s3-extended.bin |
 
-## Active partition layout
+The S3 4/8/16 MB profiles use the same Basic/Extended partition geometry as the 4 MB table. The remaining physical flash space is currently unused; this preserves the OTA slot sizes expected by the existing flasher and keeps app-only BIN compatibility predictable. The Factory image is built for a 16 MB S3 profile and written with flash-size detection.
 
-The BAT stores the selected layout in `active_layout.txt` next to the script.
+Classic ESP32 and ESP32-C3 currently have 4 MB profiles only. Do not select a larger flash size for those targets.
 
-- After a successful Factory Reset, the script saves the layout that it installed.
-- If the file is missing or invalid, the script asks you to select Basic or Extended before flashing.
-- Use menu option **5. Select/change active layout** to change the selection manually.
-- This is only a PC-side setting. The script does not read the partition table from the ESP32. Select the layout that is already installed on that controller. A wrong selection can cause firmware upload or boot failures.
+## Factory reset
 
-Basic uses two 1.25 MiB OTA slots. Extended uses two 1.875 MiB OTA slots.
+1. Select the active board and physical Flash size in menu option 6.
+2. Select 3. Factory Reset.
+3. Choose Basic or Extended.
+4. Confirm by typing ERASE.
 
-## Flashing several controllers
+Factory Reset erases the entire Flash and writes a merged image containing the target bootloader, partition table, OTA metadata initializer and ElegantOTA Factory application. It is intended for blank or recoverable devices, including devices with no valid application or partition table.
 
-After an operation, press **R** to return to the main menu without closing the BAT window. Connect the next controller and repeat the required operation. Press **E** to exit.
+Basic provides two 1.25 MiB OTA slots. Extended provides two 1.875 MiB OTA slots. The selected layout must also be used when compiling project firmware.
 
-The **R** option in the main menu also returns to the menu. Restarting the menu does not erase Flash or change the installed layout.
+## Factory Wi-Fi and OTA
 
-## Dependency checks
+After a successful reset:
 
-- If `arduino-cli.exe` is not found next to the BAT or in the portable install folder, the script offers to download the official Windows x64 build and create a local CLI configuration.
-- Before flashing, it checks for Arduino ESP32 Core **2.0.9**. If missing, it offers to add Espressif's board index and install the core.
-- Before compiling an `.ino` sketch, it checks the three pinned libraries listed above and offers to install any missing or mismatched versions.
-- If installation is declined or fails, the current operation stops without starting a flash or erase.
+- Wi-Fi SSID: ESP32
+- Wi-Fi password: 12345678
+- OTA URL: http://192.168.4.1/update
+- OTA username: admin
+- OTA password: admin
 
-The library check covers the Factory toolchain dependencies. A user-supplied project sketch may require additional libraries; those are not inferred automatically and must be installed separately.
+Connect to the access point and upload the app-only BIN for the selected chip and layout. The OTA upload replaces the temporary Factory application.
+
+## Build dependencies
+
+The BAT uses Arduino ESP32 Core 2.0.9 and checks the Factory dependencies when compiling .ino projects:
+
+- AsyncTCP 1.1.4
+- ESPAsyncWebServer 3.1.0
+- ElegantOTA 3.1.0
+
+The Factory firmware is compiled with async-webserver integration enabled. A user project may require additional libraries that are not installed automatically.
+
+## Important
+
+- A Factory image is chip-specific. Never flash an ESP32 image to a C3/S3 or vice versa.
+- The active board and Flash size are PC-side selections, not values read from the chip.
+- Basic and Extended partition maps are not interchangeable without a Factory Reset and recompilation.
+- Factory Reset permanently erases NVS and Preferences.
+- S3 images use a shared partition map with OTA slots sized for the current flasher. Larger physical flash capacity is not yet allocated to larger application slots.
