@@ -54,6 +54,9 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Validate partition layouts
+        run: python tools/validate_partitions.py
+
       - name: Install Arduino CLI
         uses: arduino/setup-arduino-cli@v2
 
@@ -165,6 +168,7 @@ jobs:
           set -euo pipefail
           cp tools/ESP32-Auto-Flasher.bat dist/
           cp tools/README.md dist/README-flasher.md
+          cp tools/Install-MultiBoard-Flasher.ps1 dist/
           mkdir -p dist/partitions
           cp partitions/*.csv dist/partitions/
           (cd dist && find . -type f ! -name SHA256SUMS.txt -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS.txt)
