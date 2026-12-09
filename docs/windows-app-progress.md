@@ -29,15 +29,18 @@ Development branch: `feature/windows-desktop-app`
 - Build and upload commands use the managed Arduino CLI configuration when it exists.
 - The first-run provisioner installs the Factory's three pinned libraries directly from immutable GitHub commits into the managed Arduino CLI `libraries` directory: AsyncTCP 1.1.4 (`dvarrel/AsyncTCP`), ESPAsyncWebServer 3.1.0 (`lacamera/ESPAsyncWebServer`), and ElegantOTA 3.1.0 (`ayushsharma82/ElegantOTA`). It validates the pinned Git tree SHA, verifies every extracted file against the Git blob SHA from that tree, then checks each `library.properties` name/version and required public header before replacing the managed copy.
 - The Windows workflow now calls the Factory build workflow as a reusable job, then assembles a portable ZIP containing the self-contained EXE, all matching Factory images, binary and CSV partition tables, boot_app0, checksums, and a README. The archive is uploaded as a 30-day GitHub Actions artifact.
+- The portable bundle now generates a SHA-256 manifest covering every file in the bundle, including the executable and Factory assets.
+- Desktop settings are persisted to `%LOCALAPPDATA%\\ESP32Factory\\settings.json`: board, Flash capacity, partition layout, last available COM port, selected sketch directory, and selected BIN path. Missing files and unsupported saved values fall back safely to defaults.
+- Long-running operations are mutually exclusive and expose a Cancel control with an indeterminate activity indicator. Cancellation is propagated to esptool/Arduino CLI processes and to toolchain network downloads; Factory Reset warns in the log/status that cancellation after erase may leave Flash blank and require recovery.
 
 ## Not yet implemented / not yet verified
 
 - The library archive itself does not have a separately published SHA-256 checksum. Integrity is instead verified file-by-file against the immutable GitHub commit tree and its Git blob object hashes before installation.
 - Toolchain installation has not yet been validated on the user's Windows machine; CI only verifies compilation of the application, not the live download/install workflow.
 - First end-to-end execution of the new portable ZIP on the user's Windows machine, including the first-run toolchain download/install.
-- Dedicated settings/repair page and persistent board/layout selection.
+- Dedicated settings/repair page; persistent core board/layout/file/port selection is implemented, but settings editing/export/import is not.
 - Detailed COM-port identification and classification of upload failures.
-- Visible progress bar and cancellation control in the UI.
+- Determinate per-stage percentage progress for compile and flashing; the current UI shows activity state and supports cancellation.
 - Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
 
 - Physical validation of the expanded ESP32-S3 8/16 MiB SPIFFS layouts on hardware.
