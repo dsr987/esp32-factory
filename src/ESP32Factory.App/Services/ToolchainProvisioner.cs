@@ -236,7 +236,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
             var buffer = new byte[64 * 1024];
             int read;
-            while ((read = await stream.ReadAsync(buffer)) > 0)
+            while ((read = await stream.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
             {
                 gitBlob.AppendData(buffer, 0, read);
                 sha256.AppendData(buffer, 0, read);
@@ -299,7 +299,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         await DownloadArduinoCliAsync(cliPath, downloadsDirectory, progress, cancellationToken);
 
         var verified = await processRunner.RunAsync(
-            new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress);
+            new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress, cancellationToken);
         var verifiedText = verified.StandardOutput + Environment.NewLine + verified.StandardError;
         if (!verified.Succeeded || !HasExpectedCliVersion(verifiedText))
             throw new InvalidOperationException(
