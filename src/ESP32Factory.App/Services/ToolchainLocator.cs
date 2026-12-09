@@ -7,9 +7,12 @@ public sealed record ToolchainPaths(
     string? Esptool,
     string? BootApp0,
     string? ArduinoConfigFile,
+    string? Esp32CoreDirectory,
     string PartitionDirectory)
 {
-    public bool CanBuild => ArduinoCli is not null;
+    public bool CanBuild => ArduinoCli is not null &&
+                            Esp32CoreDirectory is not null &&
+                            File.Exists(Path.Combine(Esp32CoreDirectory, "platform.txt"));
     public bool CanFlash => Esptool is not null && BootApp0 is not null;
 }
 
@@ -32,6 +35,9 @@ public static class ToolchainLocator
             Path.Combine(localRoot, "arduino-cli.exe"));
 
         var configFile = FirstExisting(Path.Combine(localRoot, "arduino-cli.yaml"));
+        var managedCore = Path.Combine(managedData, "packages", "esp32", "hardware", "esp32", "2.0.9");
+        var systemCore = Path.Combine(systemData, "packages", "esp32", "hardware", "esp32", "2.0.9");
+        var core = FirstExistingDirectory(managedCore, systemCore);
 
         var esptool = FirstExisting(
             Path.Combine(appRoot, "tools", "esptool.exe"),
@@ -43,19 +49,23 @@ public static class ToolchainLocator
         var bootApp0 = FirstExisting(
             Path.Combine(appRoot, "tools", "boot_app0.bin"),
             Path.Combine(localRoot, "boot_app0.bin"),
-            Path.Combine(managedData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"),
-            Path.Combine(systemData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"));
+            Path.Combine(managedCore, "tools", "partitions", "boot_app0.bin"),
+            Path.Combine(systemCore, "tools", "partitions", "boot_app0.bin"));
 
         return new ToolchainPaths(
             cli,
             esptool,
             bootApp0,
             configFile,
+            core,
             Path.Combine(appRoot, "partitions"));
     }
 
     private static string? FirstExisting(params string[] paths) =>
         paths.FirstOrDefault(File.Exists);
+
+    private static string? FirstExistingDirectory(params string[] paths) =>
+        paths.FirstOrDefault(Directory.Exists);
 
     private static string? FindLatest(string root, string fileName)
     {
