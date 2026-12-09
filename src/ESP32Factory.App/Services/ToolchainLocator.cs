@@ -1,3 +1,5 @@
+using System.IO;
+
 namespace ESP32Factory.App.Services;
 
 public sealed record ToolchainPaths(
