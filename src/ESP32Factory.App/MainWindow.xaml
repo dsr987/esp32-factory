@@ -41,16 +41,24 @@
                 </Grid.ColumnDefinitions>
                 <StackPanel Grid.Column="0" Margin="0,0,14,0">
                     <TextBlock Text="Плата" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,7" />
-                    <ComboBox ItemsSource="{Binding Boards}" SelectedItem="{Binding SelectedBoard}"
-                              DisplayMemberPath="DisplayName" />
+                   <ComboBox ItemsSource="{Binding Boards}" SelectedItem="{Binding SelectedBoard}"
+                              Foreground="#000000" Background="#FFFFFF">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding DisplayName}" Foreground="#000000" />
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="0,0,14,0">
                     <TextBlock Text="Flash" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,7" />
-                    <ComboBox ItemsSource="{Binding FlashSizes}" SelectedItem="{Binding SelectedFlashSize}" />
+                    <ComboBox ItemsSource="{Binding FlashSizes}" SelectedItem="{Binding SelectedFlashSize}"
+                              Foreground="#000000" Background="#FFFFFF" />
                 </StackPanel>
                 <StackPanel Grid.Column="2" Margin="0,0,14,0">
                     <TextBlock Text="COM-порт" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,7" />
-                    <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" IsEditable="True" />
+                    <ComboBox ItemsSource="{Binding Ports}" SelectedItem="{Binding SelectedPort}" IsEditable="True"
+                              Foreground="#000000" Background="#FFFFFF" />
                 </StackPanel>
                 <Button Grid.Column="3" Content="↻" Width="42" Height="36" VerticalAlignment="Bottom"
                         Command="{Binding RefreshPortsCommand}" ToolTip="Обновить список COM-портов" />
@@ -121,7 +129,7 @@
                         <TextBlock Text="Полное стирание Flash и установка Factory-образа." Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" MinHeight="34" />
                         <ComboBox ItemsSource="{Binding Layouts}" SelectedItem="{Binding SelectedLayout}" Margin="0,12,0,0"
-                                  IsEnabled="True" />
+                                  Foreground="#000000" Background="#FFFFFF" IsEnabled="True" />
                         <Button Content="Factory Reset…" Margin="0,8,0,0"
                                 Command="{Binding FactoryResetCommand}" IsEnabled="{Binding CanFactoryReset}" />
                     </StackPanel>
