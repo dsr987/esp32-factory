@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate the repository's ESP32 4 MiB partition layouts."""
+"""Validate every supported ESP32 partition profile and Flash capacity."""
 
 from __future__ import annotations
 
@@ -8,9 +8,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-FLASH_SIZE = 0x400000
 APP_ALIGNMENT = 0x10000
 DATA_ALIGNMENT = 0x1000
+PROFILES = [
+    ("basic.csv", 0x400000, 0x140000),
+    ("extended.csv", 0x400000, 0x1E0000),
+    ("basic-esp32c3-4mb.csv", 0x400000, 0x140000),
+    ("extended-esp32c3-4mb.csv", 0x400000, 0x1E0000),
+]
+
+for capacity in (4, 8, 16):
+    flash = capacity * 1024 * 1024
+    for layout, slot in (("basic", 0x140000), ("extended", 0x1E0000)):
+        PROFILES.append((f"{layout}-esp32s3-{capacity}mb.csv", flash, slot))
 
 
 def parse_size(value: str) -> int:
@@ -57,17 +67,17 @@ def read_partitions(path: Path) -> list[dict]:
     return sorted(rows, key=lambda item: item["offset"])
 
 
-def validate(path: Path, expected_slot: int, expected_spiffs_size: int) -> None:
+def validate(path: Path, flash_size: int, expected_slot: int) -> None:
     parts = read_partitions(path)
     names = [item["name"] for item in parts]
     if len(names) != len(set(names)):
         raise ValueError(f"{path}: duplicate partition names")
 
     for item in parts:
-        if item["end"] > FLASH_SIZE:
+        if item["end"] > flash_size:
             raise ValueError(
                 f"{path}: {item['name']} ends at 0x{item['end']:X}, "
-                f"beyond 4 MiB flash"
+                f"beyond {flash_size // (1024 * 1024)} MiB flash"
             )
 
     for previous, current in zip(parts, parts[1:]):
@@ -77,7 +87,7 @@ def validate(path: Path, expected_slot: int, expected_spiffs_size: int) -> None:
             )
 
     by_name = {item["name"]: item for item in parts}
-    required = {"nvs", "otadata", "app0", "app1"}
+    required = {"nvs", "otadata", "app0", "app1", "spiffs", "coredump"}
     if not required.issubset(by_name):
         raise ValueError(f"{path}: missing required partitions: {sorted(required - set(by_name))}")
 
@@ -100,30 +110,36 @@ def validate(path: Path, expected_slot: int, expected_spiffs_size: int) -> None:
 
     if by_name["app0"]["offset"] != 0x10000:
         raise ValueError(f"{path}: app0 must start at 0x10000")
-    if by_name["app1"]["offset"] < by_name["app0"]["end"]:
-        raise ValueError(f"{path}: app1 overlaps app0")
+    if by_name["app1"]["offset"] != by_name["app0"]["end"]:
+        raise ValueError(f"{path}: app1 must immediately follow app0")
 
-    has_spiffs = any(item["type"] == "data" and item["subtype"] == "spiffs" for item in parts)
-    if not has_spiffs:
-        raise ValueError(f"{path}: SPIFFS partition is required in both supported layouts")
-    if by_name["spiffs"]["size"] != expected_spiffs_size:
-        raise ValueError(f"{path}: SPIFFS size must be 0x{expected_spiffs_size:X}")
-    if "coredump" not in by_name or by_name["coredump"]["size"] != 0x10000:
-        raise ValueError(f"{path}: coredump must be 64 KiB")
+    coredump = by_name["coredump"]
+    if coredump["offset"] != flash_size - 0x10000 or coredump["size"] != 0x10000:
+        raise ValueError(f"{path}: coredump must occupy the final 64 KiB of Flash")
+
+    spiffs = by_name["spiffs"]
+    if spiffs["type"] != "data" or spiffs["subtype"] != "spiffs":
+        raise ValueError(f"{path}: spiffs must be data/spiffs")
+    if spiffs["offset"] != by_name["app1"]["end"]:
+        raise ValueError(f"{path}: SPIFFS must immediately follow app1")
+    if spiffs["end"] != coredump["offset"]:
+        raise ValueError(f"{path}: SPIFFS must fill the remaining space before coredump")
 
     print(
         f"OK {path.relative_to(ROOT)}: "
-        f"OTA slots 0x{expected_slot:X} ({expected_slot / 1024:.0f} KiB), "
-        f"app0=0x{by_name['app0']['offset']:X}, "
-        f"app1=0x{by_name['app1']['offset']:X}, "
-        f"flash end=0x{max(item['end'] for item in parts):X}"
+        f"Flash={flash_size // (1024 * 1024)} MiB, "
+        f"OTA slot={expected_slot / 1024:.0f} KiB, "
+        f"SPIFFS={spiffs['size'] / 1024 / 1024:.2f} MiB"
     )
 
 
 def main() -> int:
     try:
-        validate(ROOT / "partitions" / "basic.csv", 0x140000, 0x160000)
-        validate(ROOT / "partitions" / "extended.csv", 0x1E0000, 0x20000)
+        for filename, flash_size, slot_size in PROFILES:
+            path = ROOT / "partitions" / filename
+            if not path.is_file():
+                raise FileNotFoundError(f"Required partition profile is missing: {path}")
+            validate(path, flash_size, slot_size)
     except (OSError, ValueError) as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 1
