@@ -181,7 +181,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             throw new InvalidDataException($"GitHub вернул неполное дерево исходников {library.Name}.");
 
         if (!root.TryGetProperty("sha", out var treeSha) ||
-            !treeSha.GetString()?.Equals(library.TreeSha, StringComparison.OrdinalIgnoreCase) == true)
+            treeSha.GetString()?.Equals(library.TreeSha, StringComparison.OrdinalIgnoreCase) != true)
             throw new InvalidDataException($"Git tree SHA для {library.Name} не совпадает с закреплённым значением.");
 
         if (!root.TryGetProperty("tree", out var entries) || entries.ValueKind != JsonValueKind.Array)
@@ -227,7 +227,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
 
             await using var stream = File.OpenRead(filePath);
             using var gitBlob = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
-            var header = Encoding.ASCII.GetBytes($"blob {stream.Length}\\0");
+            var header = Encoding.ASCII.GetBytes($"blob {stream.Length}\0");
             gitBlob.AppendData(header);
 
             using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
