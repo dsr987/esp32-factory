@@ -8,6 +8,7 @@ Development branch: `feature/windows-desktop-app`
 - Board profiles for classic ESP32, ESP32-C3, and ESP32-S3; explicit Flash-size and partition CSV selection.
 - COM-port enumeration and manual selection.
 - Sketch and app-only BIN file pickers.
+- Pre-build dependency preflight scans sketch source/header files for unresolved `#include` headers against the sketch, packaged libraries, and managed ESP32 Core/library directories; reports missing headers before compilation. This is a heuristic check, with the compiler remaining authoritative.
 - Full sketch-directory staging, including headers, sources, and resources; the selected partition table is staged as `partitions.csv`.
 - Partition validation for alignment, overlap, and Flash boundaries.
 - App-only image validation for ESP image magic and OTA-slot size.
@@ -25,7 +26,7 @@ Development branch: `feature/windows-desktop-app`
 ## Not yet implemented / not yet verified
 
 - Automatic installation of pinned Arduino libraries from GitHub. The current provisioning action installs Arduino CLI and ESP32 Core only; project-specific libraries are not downloaded yet. Existing Factory dependencies require source/version compatibility review before they can be safely moved from Arduino Library Registry archives to immutable GitHub source revisions.
-- A dependency preflight that identifies missing libraries in a selected sketch.
+- Automatic installation of pinned Arduino libraries from GitHub; dependency preflight currently reports unresolved headers but does not download or install them.
 - Release packaging of the EXE, toolchain, partition CSVs, and matching Factory images.
 - Settings/repair page and persistent board/layout selection.
 - Detailed COM-port identification and classification of upload failures.
