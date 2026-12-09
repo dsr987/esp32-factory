@@ -35,22 +35,33 @@ public static class ToolchainLocator
             Path.Combine(localRoot, "arduino-cli.exe"));
 
         var configFile = FirstExisting(Path.Combine(localRoot, "arduino-cli.yaml"));
+        var usesManagedConfig = configFile is not null;
         var managedCore = Path.Combine(managedData, "packages", "esp32", "hardware", "esp32", "2.0.9");
         var systemCore = Path.Combine(systemData, "packages", "esp32", "hardware", "esp32", "2.0.9");
-        var core = FirstExistingDirectory(managedCore, systemCore);
+
+        // A managed CLI config points to the managed data directory. Do not report
+        // a system-wide Arduino IDE core as usable by that isolated CLI instance.
+        var core = usesManagedConfig
+            ? FirstExistingDirectory(managedCore)
+            : FirstExistingDirectory(systemCore, managedCore);
 
         var esptool = FirstExisting(
             Path.Combine(appRoot, "tools", "esptool.exe"),
             Path.Combine(localRoot, "esptool.exe"),
-            Path.Combine(appRoot, "esptool-windows-amd64", "esptool.exe"))
-            ?? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe")
-            ?? FindLatest(Path.Combine(systemData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
+            Path.Combine(appRoot, "esptool-windows-amd64", "esptool.exe"));
+
+        esptool ??= usesManagedConfig
+            ? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe")
+            : FindLatest(Path.Combine(systemData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe")
+              ?? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
 
         var bootApp0 = FirstExisting(
             Path.Combine(appRoot, "tools", "boot_app0.bin"),
-            Path.Combine(localRoot, "boot_app0.bin"),
-            Path.Combine(managedCore, "tools", "partitions", "boot_app0.bin"),
-            Path.Combine(systemCore, "tools", "partitions", "boot_app0.bin"));
+            Path.Combine(localRoot, "boot_app0.bin"));
+
+        bootApp0 ??= core is null
+            ? null
+            : FirstExisting(Path.Combine(core, "tools", "partitions", "boot_app0.bin"));
 
         return new ToolchainPaths(
             cli,
