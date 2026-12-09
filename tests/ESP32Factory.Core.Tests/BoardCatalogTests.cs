@@ -16,13 +16,14 @@ public class BoardCatalogTests
         Assert.EndsWith(Path.Combine("partitions", expectedFile), path, StringComparison.OrdinalIgnoreCase);
     }
 
-    [Fact]
-    public void DoesNotOfferS3FactoryImageForNonSixteenMegabyteProfiles()
+    [Theory]
+    [InlineData("Basic", "factory-basic.bin")]
+    [InlineData("Extended", "factory-extended.bin")]
+    public void OffersFactoryImagesOnlyForClassicEsp32(string layout, string expectedFile)
     {
-        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32s3", 4, "Basic"));
-        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32s3", 8, "Extended"));
-        Assert.Equal("factory-esp32s3-basic.bin",
-            BoardCatalog.GetFactoryImageFileName("esp32s3", 16, "Basic"));
+        Assert.Equal(expectedFile, BoardCatalog.GetFactoryImageFileName("esp32", 4, layout));
+        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32c3", 4, layout));
+        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32s3", 16, layout));
     }
 
     [Fact]
