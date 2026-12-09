@@ -50,6 +50,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             foreach (var size in value.FlashSizesMb) FlashSizes.Add(size);
             SelectedFlashSize = value.FlashSizesMb[0];
             OnPropertyChanged(nameof(BoardStatus));
+            OnPropertyChanged(nameof(StorageStatus));
             RefreshCommandStates();
             Log($"Выбрана плата: {value.Name}.");
         }
@@ -63,6 +64,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (!Set(ref _selectedFlashSize, value)) return;
             RefreshCommandStates();
             OnPropertyChanged(nameof(BoardStatus));
+            OnPropertyChanged(nameof(StorageStatus));
         }
     }
 
@@ -100,11 +102,38 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         set
         {
             if (!Set(ref _selectedLayout, value)) return;
+            OnPropertyChanged(nameof(StorageStatus));
             RefreshCommandStates();
         }
     }
 
     public string BoardStatus => SelectedBoard.Status;
+
+    public string StorageStatus
+    {
+        get
+        {
+            try
+            {
+                var csvPath = BoardCatalog.GetPartitionCsvPath(
+                    _appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout);
+                if (!File.Exists(csvPath))
+                    return "Таблица разделов не найдена.";
+                var validation = PartitionTableValidator.Validate(
+                    File.ReadAllText(csvPath), BoardCatalog.GetFlashSizeBytes(SelectedFlashSize));
+                if (!validation.IsValid)
+                    return "Ошибка разметки: " + string.Join("; ", validation.Errors);
+                var otaMb = validation.OtaSlotSize is long size
+                    ? (size / 1024d / 1024d).ToString("0.##")
+                    : "не определён";
+                return $"OTA-раздел: {otaMb} МБ";
+            }
+            catch (Exception ex) when (ex is ArgumentException or IOException or NotSupportedException)
+            {
+                return $"Разметка недоступна: {ex.Message}";
+            }
+        }
+    }
 
     public string ToolchainProgress
     {
