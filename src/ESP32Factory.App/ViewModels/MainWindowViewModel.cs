@@ -15,7 +15,7 @@ namespace ESP32Factory.App.ViewModels;
 public sealed class MainWindowViewModel : INotifyPropertyChanged
 {
     private readonly ExternalProcessRunner _processRunner = new();
-    private readonly ToolchainPaths _toolchain = ToolchainLocator.Locate();
+    private ToolchainPaths _toolchain = ToolchainLocator.Locate();
     private readonly string _appRoot = AppContext.BaseDirectory;
     private readonly string _workRoot = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -107,9 +107,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public string ToolchainStatus =>
         _toolchain.CanBuild && _toolchain.CanFlash
-            ? "Arduino CLI и esptool обнаружены"
-            : $"Toolchain не полностью настроен: " +
-              $"{(_toolchain.CanBuild ? "" : "нет Arduino CLI; ")}" +
+            ? "Arduino CLI + ESP32 Core 2.0.9 + esptool готовы"
+            : $"Toolchain не готов: " +
+              $"{(_toolchain.ArduinoCli is null ? "нет Arduino CLI; " : "")}" +
+              $"{(_toolchain.Esp32CoreDirectory is null ? "нет ESP32 Core 2.0.9; " : "")}" +
               $"{(_toolchain.Esptool is null ? "нет esptool; " : "")}" +
               $"{(_toolchain.BootApp0 is null ? "нет boot_app0.bin" : "")}";
 
@@ -142,7 +143,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    public ICommand RefreshPortsCommand { get; }
+    public ICommand InstallToolchainCommand { get; }\n    public ICommand RefreshPortsCommand { get; }
     public ICommand SelectSketchCommand { get; }
     public ICommand SelectBinCommand { get; }
     public ICommand BuildFlashCommand { get; }
@@ -151,7 +152,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public MainWindowViewModel()
     {
-        RefreshPortsCommand = new RelayCommand(RefreshPorts);
+        InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync);\n        RefreshPortsCommand = new RelayCommand(RefreshPorts);
         SelectSketchCommand = new RelayCommand(SelectSketch);
         SelectBinCommand = new RelayCommand(SelectBin);
         BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => CanBuildFlash);
@@ -161,6 +162,30 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         Log("ESP32 Factory Desktop запущен.");
         Log(ToolchainStatus + ".");
         Log("Поддерживаются профили ESP32, ESP32-C3 и ESP32-S3. Доступность действий зависит от файлов toolchain и Factory-образов.");
+    }
+
+    private async Task InstallToolchainAsync()
+    {
+        try
+        {
+            Status = "Установка инструментов";
+            Log("Начата подготовка автономного toolchain.");
+            var provisioner = new ToolchainProvisioner(_processRunner);
+            _toolchain = await provisioner.ProvisionAsync(new Progress<string>(Log));
+            OnPropertyChanged(nameof(ToolchainStatus));
+            RefreshCommandStates();
+            Status = "Инструменты готовы";
+            Log("Базовый toolchain установлен. Библиотеки конкретных скетчей должны быть доступны в каталоге Arduino libraries.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Ошибка установки инструментов";
+            Log($"ОШИБКА TOOLCHAIN: {ex.Message}");
+            MessageBox.Show(ex.Message, "ESP32 Factory — установка инструментов",
+                MessageBoxButton.OK, MessageBoxImage.Error);
+            OnPropertyChanged(nameof(ToolchainStatus));
+            RefreshCommandStates();
+        }
     }
 
     private void SelectSketch()
@@ -340,9 +365,11 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private void RefreshCommandStates()
     {
+        OnPropertyChanged(nameof(ToolchainStatus));
         OnPropertyChanged(nameof(CanBuildFlash));
         OnPropertyChanged(nameof(CanFlashBin));
         OnPropertyChanged(nameof(CanFactoryReset));
+        (InstallToolchainCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (BuildFlashCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (FlashBinCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (FactoryResetCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
