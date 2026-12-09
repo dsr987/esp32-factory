@@ -143,7 +143,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         }
     }
 
-    public ICommand InstallToolchainCommand { get; }\n    public ICommand RefreshPortsCommand { get; }
+    public ICommand InstallToolchainCommand { get; }
+    public ICommand RefreshPortsCommand { get; }
     public ICommand SelectSketchCommand { get; }
     public ICommand SelectBinCommand { get; }
     public ICommand BuildFlashCommand { get; }
@@ -152,7 +153,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public MainWindowViewModel()
     {
-        InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync);\n        RefreshPortsCommand = new RelayCommand(RefreshPorts);
+        InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync);
+        RefreshPortsCommand = new RelayCommand(RefreshPorts);
         SelectSketchCommand = new RelayCommand(SelectSketch);
         SelectBinCommand = new RelayCommand(SelectBin);
         BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => CanBuildFlash);
