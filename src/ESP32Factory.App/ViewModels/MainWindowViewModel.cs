@@ -230,7 +230,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             var progress = new Progress<string>(Log);
             var compile = ArduinoCliCommandBuilder.BuildCompile(
                 _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
-                staged.StagedDirectory, buildDirectory);
+                staged.StagedDirectory, buildDirectory, _toolchain.ArduinoConfigFile);
             var compileResult = await _processRunner.RunAsync(compile, progress);
             if (!compileResult.Succeeded)
                 throw new InvalidOperationException($"Arduino CLI завершился с кодом {compileResult.ExitCode}. Проверьте журнал.");
@@ -238,7 +238,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             Status = "Прошивка";
             var upload = ArduinoCliCommandBuilder.BuildUpload(
                 _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
-                staged.StagedDirectory, buildDirectory, SelectedPort);
+                staged.StagedDirectory, buildDirectory, SelectedPort, _toolchain.ArduinoConfigFile);
             var uploadResult = await _processRunner.RunAsync(upload, progress);
             if (!uploadResult.Succeeded)
                 throw new InvalidOperationException($"Загрузка завершилась с кодом {uploadResult.ExitCode}. Проверьте подключение и BOOT-режим.");
