@@ -6,13 +6,21 @@ on:
     paths:
       - "src/**"
       - "tests/**"
+      - "factory/**"
+      - "partitions/**"
+      - "tools/validate_partitions.py"
       - ".github/workflows/build-windows-app.yml"
+      - ".github/workflows/build-factory.yml"
   pull_request:
     branches: [main]
     paths:
       - "src/**"
       - "tests/**"
+      - "factory/**"
+      - "partitions/**"
+      - "tools/validate_partitions.py"
       - ".github/workflows/build-windows-app.yml"
+      - ".github/workflows/build-factory.yml"
   workflow_dispatch:
 
 permissions:
@@ -23,7 +31,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  factory:
+    uses: ./.github/workflows/build-factory.yml
+
   build:
+    needs: factory
     runs-on: windows-latest
     steps:
       - name: Checkout
@@ -40,7 +52,51 @@ jobs:
       - name: Publish self-contained Windows x64 app
         run: dotnet publish src/ESP32Factory.App/ESP32Factory.App.csproj --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output artifacts/ESP32Factory-win-x64
 
-      - name: Upload app artifact
+      - name: Download matching Factory images
+        uses: actions/download-artifact@v4
+        with:
+          name: esp32-factory-multi-board
+          path: artifacts/factory
+
+      - name: Assemble portable desktop bundle
+        shell: pwsh
+        run: |
+          $bundle = Join-Path $PWD "artifacts/ESP32Factory-DesktopBundle"
+          New-Item -ItemType Directory -Force -Path $bundle | Out-Null
+          Copy-Item "artifacts/ESP32Factory-win-x64/*" $bundle -Recurse -Force
+          New-Item -ItemType Directory -Force -Path (Join-Path $bundle "partitions") | Out-Null
+          Copy-Item "artifacts/factory/factory-*.bin" $bundle -Force
+          Copy-Item "artifacts/factory/partitions/*.csv" (Join-Path $bundle "partitions") -Force
+          Copy-Item "artifacts/factory/partitions-*.bin" $bundle -Force
+          Copy-Item "artifacts/factory/boot_app0.bin" $bundle -Force
+          Copy-Item "artifacts/factory/SHA256SUMS.txt" $bundle -Force
+          @'
+          ESP32 Factory Desktop Flasher — portable Windows x64 bundle
+
+          1. Extract this entire archive into a writable folder.
+          2. Run ESP32Factory.exe.
+          3. On first launch, click "Установить / восстановить инструменты".
+          4. Wait for Arduino CLI, ESP32 Core 2.0.9, esptool and pinned libraries to install.
+          5. Select the board, physical Flash capacity, partition layout and COM port.
+
+          Factory Reset erases the entire Flash, including firmware and NVS.
+          Use only the image matching the selected board, Flash size and layout.
+          Do not remove the partitions folder or factory-*.bin files.
+
+          The first toolchain setup requires an Internet connection. The app itself
+          is self-contained and does not require a separate .NET runtime or Arduino IDE.
+          '@ | Set-Content -Encoding UTF8 (Join-Path $bundle "README.txt")
+          Compress-Archive -Path (Join-Path $bundle "*") -DestinationPath "artifacts/ESP32Factory-DesktopBundle-win-x64.zip" -Force
+
+      - name: Upload portable desktop bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP32Factory-DesktopBundle-win-x64
+          path: artifacts/ESP32Factory-DesktopBundle-win-x64.zip
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Upload app-only preview
         uses: actions/upload-artifact@v4
         with:
           name: ESP32Factory-win-x64-preview
