@@ -3,6 +3,8 @@ using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using ESP32Factory.Core.Models;
 
 namespace ESP32Factory.App.Services;
@@ -35,21 +37,26 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         Directory.CreateDirectory(downloadsDirectory);
         Directory.CreateDirectory(userDirectory);
 
-        if (!File.Exists(cliPath))
-            await DownloadArduinoCliAsync(cliPath, downloadsDirectory, progress);
+        await EnsureArduinoCliAsync(cliPath, downloadsDirectory, root, progress);
 
         await File.WriteAllTextAsync(configPath, CreateConfig(
             dataDirectory, downloadsDirectory, userDirectory), new UTF8Encoding(false));
 
-        progress?.Report($"Проверка Arduino CLI {ArduinoCliVersion}...");
-        await RunCliAsync(cliPath, configPath, ["version"], root, progress);
-
-        progress?.Report($"Обновление индекса плат Espressif...");
+        progress?.Report("Проверка установленного ESP32 Core...");
         await RunCliAsync(cliPath, configPath, ["core", "update-index"], root, progress);
 
-        progress?.Report($"Установка Arduino ESP32 Core {Esp32CoreVersion}...");
-        await RunCliAsync(cliPath, configPath,
-            ["core", "install", $"esp32:esp32@{Esp32CoreVersion}"], root, progress);
+        var installedCore = await RunCliAsync(
+            cliPath, configPath, ["core", "list", "--json"], root, progress);
+        if (IsCoreInstalled(installedCore.StandardOutput, Esp32CoreVersion))
+        {
+            progress?.Report($"ESP32 Core {Esp32CoreVersion} уже установлен; повторная загрузка не требуется.");
+        }
+        else
+        {
+            progress?.Report($"Установка Arduino ESP32 Core {Esp32CoreVersion}...");
+            await RunCliAsync(cliPath, configPath,
+                ["core", "install", $"esp32:esp32@{Esp32CoreVersion}"], root, progress);
+        }
 
         var result = ToolchainLocator.Locate();
         if (!result.CanBuild)
@@ -57,8 +64,83 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         if (!result.CanFlash)
             throw new InvalidOperationException("ESP32 Core установлен, но esptool.exe или boot_app0.bin не найден.");
 
-        progress?.Report("Arduino CLI, ESP32 Core, esptool и boot_app0.bin готовы.");
+        progress?.Report("Arduino CLI 1.6.0, ESP32 Core 2.0.9, esptool и boot_app0.bin готовы.");
         return result;
+    }
+
+    private async Task EnsureArduinoCliAsync(
+        string cliPath,
+        string downloadsDirectory,
+        string workingDirectory,
+        IProgress<string>? progress)
+    {
+        if (File.Exists(cliPath))
+        {
+            try
+            {
+                var existing = await processRunner.RunAsync(
+                    new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress);
+                var versionText = existing.StandardOutput + Environment.NewLine + existing.StandardError;
+                if (existing.Succeeded && HasExpectedCliVersion(versionText))
+                {
+                    progress?.Report($"Найден Arduino CLI {ArduinoCliVersion}.");
+                    return;
+                }
+
+                progress?.Report("Найдена другая или неподходящая версия Arduino CLI; будет установлена закреплённая версия.");
+            }
+            catch (Exception ex) when (ex is IOException or System.ComponentModel.Win32Exception)
+            {
+                progress?.Report($"Существующий Arduino CLI не запускается ({ex.Message}); выполняется восстановление.");
+            }
+        }
+
+        await DownloadArduinoCliAsync(cliPath, downloadsDirectory, progress);
+
+        var verified = await processRunner.RunAsync(
+            new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress);
+        var verifiedText = verified.StandardOutput + Environment.NewLine + verified.StandardError;
+        if (!verified.Succeeded || !HasExpectedCliVersion(verifiedText))
+            throw new InvalidOperationException(
+                $"Не удалось подтвердить версию Arduino CLI {ArduinoCliVersion}. Вывод: {verifiedText.Trim()}");
+    }
+
+    private static bool HasExpectedCliVersion(string output) =>
+        Regex.IsMatch(output, $@"\\bVersion:\\s*{Regex.Escape(ArduinoCliVersion)}(?:\\s|$)",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static bool IsCoreInstalled(string json, string expectedVersion)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            var platforms = root.ValueKind switch
+            {
+                JsonValueKind.Array => root,
+                JsonValueKind.Object when root.TryGetProperty("platforms", out var value) => value,
+                _ => default
+            };
+
+            if (platforms.ValueKind != JsonValueKind.Array)
+                return false;
+
+            foreach (var platform in platforms.EnumerateArray())
+            {
+                if (!platform.TryGetProperty("id", out var id) ||
+                    !id.GetString()!.Equals("esp32:esp32", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
+                return platform.TryGetProperty("installed_version", out var installed) &&
+                       installed.GetString()?.Equals(expectedVersion, StringComparison.OrdinalIgnoreCase) == true;
+            }
+        }
+        catch (JsonException)
+        {
+            // An unrecognized CLI response is treated as "not installed"; the pinned install command is safe to retry.
+        }
+
+        return false;
     }
 
     private static async Task DownloadArduinoCliAsync(
@@ -110,7 +192,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         progress?.Report("Arduino CLI загружен, SHA-256 проверен.");
     }
 
-    private async Task RunCliAsync(
+    private async Task<ProcessRunResult> RunCliAsync(
         string cliPath,
         string configPath,
         IReadOnlyList<string> arguments,
@@ -129,6 +211,8 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             throw new InvalidOperationException(
                 $"Команда Arduino CLI завершилась с кодом {result.ExitCode}: {details}");
         }
+
+        return result;
     }
 
     private static string CreateConfig(string data, string downloads, string user)
