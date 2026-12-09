@@ -177,7 +177,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(ToolchainStatus));
             RefreshCommandStates();
             Status = "Инструменты готовы";
-            Log("Базовый toolchain установлен. Библиотеки конкретных скетчей должны быть доступны в каталоге Arduino libraries.");
+            Log("Базовый toolchain установлен. Автоматическая установка библиотек конкретных скетчей пока не реализована.");
         }
         catch (Exception ex)
         {
