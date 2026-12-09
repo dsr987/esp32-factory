@@ -69,6 +69,13 @@
                     </Style>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Foreground" Value="#000000" />
+                    <Setter Property="Background" Value="#FFFFFF" />
+                    <Setter Property="Opacity" Value="1" />
+                </Trigger>
+            </Style.Triggers>
         </Style>
         <!-- Input boxes always use black text on a light background, including disabled controls. -->
         <Style TargetType="TextBox">
