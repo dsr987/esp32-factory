@@ -6,6 +6,7 @@ public sealed record ToolchainPaths(
     string? ArduinoCli,
     string? Esptool,
     string? BootApp0,
+    string? ArduinoConfigFile,
     string PartitionDirectory)
 {
     public bool CanBuild => ArduinoCli is not null;
@@ -20,29 +21,36 @@ public static class ToolchainLocator
         var localRoot = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "ESP32Factory", "toolchain");
-        var arduinoData = Path.Combine(
+        var managedData = Path.Combine(localRoot, "data");
+        var systemData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Arduino15");
 
         var cli = FirstExisting(
             Path.Combine(appRoot, "tools", "arduino-cli.exe"),
+            Path.Combine(localRoot, "bin", "arduino-cli.exe"),
             Path.Combine(localRoot, "arduino-cli.exe"));
+
+        var configFile = FirstExisting(Path.Combine(localRoot, "arduino-cli.yaml"));
 
         var esptool = FirstExisting(
             Path.Combine(appRoot, "tools", "esptool.exe"),
             Path.Combine(localRoot, "esptool.exe"),
             Path.Combine(appRoot, "esptool-windows-amd64", "esptool.exe"))
-            ?? FindLatest(Path.Combine(arduinoData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
+            ?? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe")
+            ?? FindLatest(Path.Combine(systemData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
 
         var bootApp0 = FirstExisting(
             Path.Combine(appRoot, "tools", "boot_app0.bin"),
             Path.Combine(localRoot, "boot_app0.bin"),
-            Path.Combine(arduinoData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"));
+            Path.Combine(managedData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"),
+            Path.Combine(systemData, "packages", "esp32", "hardware", "esp32", "2.0.9", "tools", "partitions", "boot_app0.bin"));
 
         return new ToolchainPaths(
             cli,
             esptool,
             bootApp0,
+            configFile,
             Path.Combine(appRoot, "partitions"));
     }
 
