@@ -41,7 +41,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             "8024ef77f1ab1519039c61a809529dbcfb137980", "ElegantOTA.h")
     ];
 
-    public async Task<ToolchainPaths> ProvisionAsync(IProgress<string>? progress = null)
+    public async Task<ToolchainPaths> ProvisionAsync(IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
         var root = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -58,16 +58,16 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         Directory.CreateDirectory(downloadsDirectory);
         Directory.CreateDirectory(userDirectory);
 
-        await EnsureArduinoCliAsync(cliPath, downloadsDirectory, root, progress);
+        await EnsureArduinoCliAsync(cliPath, downloadsDirectory, root, progress, cancellationToken);
 
         await File.WriteAllTextAsync(configPath, CreateConfig(
             dataDirectory, downloadsDirectory, userDirectory), new UTF8Encoding(false));
 
         progress?.Report("Проверка установленного ESP32 Core...");
-        await RunCliAsync(cliPath, configPath, ["core", "update-index"], root, progress);
+        await RunCliAsync(cliPath, configPath, ["core", "update-index"], root, progress, cancellationToken);
 
         var installedCore = await RunCliAsync(
-            cliPath, configPath, ["core", "list", "--json"], root, progress);
+            cliPath, configPath, ["core", "list", "--json"], root, progress, cancellationToken);
         if (IsCoreInstalled(installedCore.StandardOutput, Esp32CoreVersion))
         {
             progress?.Report($"ESP32 Core {Esp32CoreVersion} уже установлен; повторная загрузка не требуется.");
@@ -76,10 +76,10 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         {
             progress?.Report($"Установка Arduino ESP32 Core {Esp32CoreVersion}...");
             await RunCliAsync(cliPath, configPath,
-                ["core", "install", $"esp32:esp32@{Esp32CoreVersion}"], root, progress);
+                ["core", "install", $"esp32:esp32@{Esp32CoreVersion}"], root, progress, cancellationToken);
         }
 
-        await EnsureLibrariesAsync(userDirectory, downloadsDirectory, progress);
+        await EnsureLibrariesAsync(userDirectory, downloadsDirectory, progress, cancellationToken);
 
         var result = ToolchainLocator.Locate();
         if (!result.CanBuild)
@@ -94,7 +94,8 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
     private static async Task EnsureLibrariesAsync(
         string userDirectory,
         string downloadsDirectory,
-        IProgress<string>? progress)
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         var librariesDirectory = Path.Combine(userDirectory, "libraries");
         Directory.CreateDirectory(librariesDirectory);
@@ -104,6 +105,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
 
         foreach (var library in RequiredLibraries)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             var targetDirectory = Path.Combine(librariesDirectory, library.Name);
             var installedProperties = Path.Combine(targetDirectory, "library.properties");
             if (IsExpectedLibrary(installedProperties, library) &&
@@ -116,12 +118,12 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             progress?.Report($"Загрузка {library.Name} {library.Version} из GitHub ({library.Commit[..7]})...");
             var archivePath = Path.Combine(downloadsDirectory, $"{library.Name}-{library.Commit}.zip");
             var archiveUrl = $"https://codeload.github.com/{library.Repository}/zip/{library.Commit}";
-            using (var response = await client.GetAsync(archiveUrl, HttpCompletionOption.ResponseHeadersRead))
+            using (var response = await client.GetAsync(archiveUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken))
             {
                 response.EnsureSuccessStatusCode();
                 await using var source = await response.Content.ReadAsStreamAsync();
                 await using var destination = File.Create(archivePath);
-                await source.CopyToAsync(destination);
+                await source.CopyToAsync(destination, cancellationToken);
             }
 
             await using (var archive = File.OpenRead(archivePath))
@@ -137,7 +139,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
                 Directory.Delete(extractDirectory, recursive: true);
             Directory.CreateDirectory(extractDirectory);
             ZipFile.ExtractToDirectory(archivePath, extractDirectory, overwriteFiles: true);
-            await VerifyPinnedArchiveAsync(client, library, extractDirectory, progress);
+            await VerifyPinnedArchiveAsync(client, library, extractDirectory, progress, cancellationToken);
 
             var propertiesFile = Directory.EnumerateFiles(
                     extractDirectory, "library.properties", SearchOption.AllDirectories)
@@ -164,17 +166,18 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         HttpClient client,
         PinnedLibrary library,
         string extractDirectory,
-        IProgress<string>? progress)
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         var apiUrl = $"https://api.github.com/repos/{library.Repository}/git/trees/{library.TreeSha}?recursive=1";
         using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
 
-        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
         await using var responseStream = await response.Content.ReadAsStreamAsync();
-        using var document = await JsonDocument.ParseAsync(responseStream);
+        using var document = await JsonDocument.ParseAsync(responseStream, cancellationToken: cancellationToken);
         var root = document.RootElement;
 
         if (root.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
@@ -269,14 +272,15 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         string cliPath,
         string downloadsDirectory,
         string workingDirectory,
-        IProgress<string>? progress)
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         if (File.Exists(cliPath))
         {
             try
             {
                 var existing = await processRunner.RunAsync(
-                    new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress);
+                    new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress, cancellationToken);
                 var versionText = existing.StandardOutput + Environment.NewLine + existing.StandardError;
                 if (existing.Succeeded && HasExpectedCliVersion(versionText))
                 {
@@ -292,7 +296,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             }
         }
 
-        await DownloadArduinoCliAsync(cliPath, downloadsDirectory, progress);
+        await DownloadArduinoCliAsync(cliPath, downloadsDirectory, progress, cancellationToken);
 
         var verified = await processRunner.RunAsync(
             new ExternalCommand(Path.GetFullPath(cliPath), ["version"], workingDirectory), progress);
@@ -343,14 +347,15 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
     private static async Task DownloadArduinoCliAsync(
         string destination,
         string downloadsDirectory,
-        IProgress<string>? progress)
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         var archivePath = Path.Combine(downloadsDirectory, $"arduino-cli-{ArduinoCliVersion}.zip");
         var extractDirectory = Path.Combine(downloadsDirectory, $"arduino-cli-{ArduinoCliVersion}");
         progress?.Report($"Загрузка Arduino CLI {ArduinoCliVersion} с GitHub...");
 
         using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
-        using var response = await client.GetAsync(ArduinoCliUrl, HttpCompletionOption.ResponseHeadersRead);
+        using var response = await client.GetAsync(ArduinoCliUrl, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         await using (var source = await response.Content.ReadAsStreamAsync())
@@ -360,9 +365,9 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             long received = 0;
             var total = response.Content.Headers.ContentLength ?? -1;
             int read;
-            while ((read = await source.ReadAsync(buffer)) > 0)
+            while ((read = await source.ReadAsync(buffer.AsMemory(), cancellationToken)) > 0)
             {
-                await target.WriteAsync(buffer.AsMemory(0, read));
+                await target.WriteAsync(buffer.AsMemory(0, read), cancellationToken);
                 received += read;
                 if (total > 0)
                     progress?.Report($"Загрузка Arduino CLI: {received * 100 / total}%");
@@ -394,12 +399,13 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         string configPath,
         IReadOnlyList<string> arguments,
         string workingDirectory,
-        IProgress<string>? progress)
+        IProgress<string>? progress,
+        CancellationToken cancellationToken)
     {
         var args = new List<string> { "--config-file", configPath };
         args.AddRange(arguments);
         var command = new ExternalCommand(Path.GetFullPath(cliPath), args, workingDirectory);
-        var result = await processRunner.RunAsync(command, progress);
+        var result = await processRunner.RunAsync(command, progress, cancellationToken);
         if (!result.Succeeded)
         {
             var details = string.IsNullOrWhiteSpace(result.StandardError)
