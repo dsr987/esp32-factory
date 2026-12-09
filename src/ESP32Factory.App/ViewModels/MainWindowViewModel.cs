@@ -119,7 +119,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         !string.IsNullOrWhiteSpace(_sketchDirectory) &&
         Directory.Exists(_sketchDirectory) &&
         !string.IsNullOrWhiteSpace(SelectedPort) &&
-        _toolchain.ArduinoCli is not null &&
+        _toolchain.CanBuild &&
         File.Exists(BoardCatalog.GetPartitionCsvPath(_appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout));
 
     public bool CanFlashBin =>
@@ -235,7 +235,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private async Task BuildFlashAsync()
     {
-        if (!CanBuildFlash || _toolchain.ArduinoCli is null || _sketchDirectory is null || SelectedPort is null)
+        if (!CanBuildFlash || !_toolchain.CanBuild || _toolchain.ArduinoCli is null || _sketchDirectory is null || SelectedPort is null)
             return;
 
         try
