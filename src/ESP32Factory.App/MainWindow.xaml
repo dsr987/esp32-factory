@@ -108,8 +108,10 @@
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding ToolchainStatus}" Foreground="{StaticResource MutedBrush}"
                                    FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ToolchainProgress}" Foreground="{StaticResource AccentBrush}"
+                                   FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Установить инструменты" Margin="16,0,0,0"
+                    <Button Grid.Column="1" Content="Установить / восстановить инструменты" Margin="16,0,0,0"
                             VerticalAlignment="Center" Command="{Binding InstallToolchainCommand}" />
                 </Grid>
             </Border>
