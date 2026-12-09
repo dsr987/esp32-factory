@@ -1,5 +1,8 @@
 # ESP32 Factory
 
+> **Windows Desktop Flasher (preview):** development continues in [`feature/windows-desktop-app`](https://github.com/dsr987/esp32-factory/tree/feature/windows-desktop-app). The Windows CI now creates a portable ZIP artifact named **ESP32Factory-DesktopBundle-win-x64**. Open the [latest Windows workflow run](https://github.com/dsr987/esp32-factory/actions/workflows/build-windows-app.yml?query=branch%3Afeature%2Fwindows-desktop-app), expand **Artifacts**, and download that ZIP. Extract the entire archive before launching `ESP32Factory.exe`; on first start, install the managed toolchain from inside the app. The ZIP includes matching Factory images and partition tables for ESP32, ESP32-C3, and ESP32-S3. This is a preview build, not yet a hardware-validated stable release.
+
+
 Универсальная заводская прошивка для классических плат ESP32 с Flash 4 MiB.
 
 ## Скачать
