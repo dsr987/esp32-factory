@@ -161,8 +161,8 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             return false;
 
         var text = File.ReadAllText(propertiesPath);
-        var name = Regex.Match(text, @"(?m)^name\\s*=\\s*(.+?)\\s*$");
-        var version = Regex.Match(text, @"(?m)^version\\s*=\\s*(.+?)\\s*$");
+        var name = Regex.Match(text, @"(?m)^name\s*=\s*(.+?)\s*$");
+        var version = Regex.Match(text, @"(?m)^version\s*=\s*(.+?)\s*$");
         return name.Success &&
                version.Success &&
                name.Groups[1].Value.Trim().Equals(expected.Name, StringComparison.OrdinalIgnoreCase) &&
