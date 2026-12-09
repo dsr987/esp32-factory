@@ -9,9 +9,9 @@ public static class BoardCatalog
         new("esp32", "ESP32 DevKit", "esp32", "esp32:esp32:esp32",
             [4], true, "Классический ESP32: Flash 4 MB, Basic / Extended."),
         new("esp32c3", "ESP32-C3", "esp32c3", "esp32:esp32:esp32c3",
-            [4], true, "ESP32-C3: Flash 4 MB, Basic / Extended. Factory-образ пока не собран."),
+            [4], true, "ESP32-C3: Flash 4 MB, Basic / Extended."),
         new("esp32s3", "ESP32-S3", "esp32s3", "esp32:esp32:esp32s3",
-            [4, 8, 16], true, "ESP32-S3: Flash 4 / 8 / 16 MB, Basic / Extended. Factory-образ пока не собран.")
+            [4, 8, 16], true, "ESP32-S3: Flash 4 / 8 / 16 MB, Basic / Extended.")
     ];
 
     public static BoardProfile GetRequired(string boardId) =>
@@ -53,12 +53,10 @@ public static class BoardCatalog
         if (!board.FlashSizesMb.Contains(flashSizeMb))
             throw new ArgumentException($"Flash {flashSizeMb} MB не поддерживается профилем {board.Name}.");
 
-        // The current Factory workflow only builds merged images for classic ESP32 4 MB.
-        if (board.Id != "esp32" || flashSizeMb != 4)
-            return null;
-
         var normalizedLayout = NormalizeLayout(layout);
-        return $"factory-{normalizedLayout}.bin";
+        return board.Id == "esp32" && flashSizeMb == 4
+            ? $"factory-{normalizedLayout}.bin"
+            : $"factory-{board.Id}-{flashSizeMb}mb-{normalizedLayout}.bin";
     }
 
     private static string NormalizeLayout(string layout) =>

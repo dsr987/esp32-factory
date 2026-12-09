@@ -47,7 +47,7 @@ Initial target capacities:
 - Check file size against the selected OTA slot.
 - Require explicit board, Flash size, and installed layout selection.
 - Use the board-specific esptool chip identifier and write offsets.
-- Preserve the current classic ESP32 behavior where compatible, including boot_app0/otadata initialization; implement and validate equivalent behavior for C3 and S3 before enabling those profiles.
+- Preserve classic ESP32 bootloader offset 0x1000 and boot_app0/otadata initialization. For ESP32-C3 and ESP32-S3, use the core's board-specific bootloader offset 0x0 and validate merged images before enabling Factory Reset.
 
 ### 3. Factory Reset
 

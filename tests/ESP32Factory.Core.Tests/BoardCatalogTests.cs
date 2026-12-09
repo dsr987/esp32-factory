@@ -17,13 +17,17 @@ public class BoardCatalogTests
     }
 
     [Theory]
-    [InlineData("Basic", "factory-basic.bin")]
-    [InlineData("Extended", "factory-extended.bin")]
-    public void OffersFactoryImagesOnlyForClassicEsp32(string layout, string expectedFile)
+    [InlineData("esp32", 4, "Basic", "factory-basic.bin")]
+    [InlineData("esp32", 4, "Extended", "factory-extended.bin")]
+    [InlineData("esp32c3", 4, "Basic", "factory-esp32c3-4mb-basic.bin")]
+    [InlineData("esp32c3", 4, "Extended", "factory-esp32c3-4mb-extended.bin")]
+    [InlineData("esp32s3", 4, "Basic", "factory-esp32s3-4mb-basic.bin")]
+    [InlineData("esp32s3", 8, "Extended", "factory-esp32s3-8mb-extended.bin")]
+    [InlineData("esp32s3", 16, "Basic", "factory-esp32s3-16mb-basic.bin")]
+    public void ResolvesMatchingFactoryImageForEverySupportedProfile(
+        string board, int flash, string layout, string expectedFile)
     {
-        Assert.Equal(expectedFile, BoardCatalog.GetFactoryImageFileName("esp32", 4, layout));
-        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32c3", 4, layout));
-        Assert.Null(BoardCatalog.GetFactoryImageFileName("esp32s3", 16, layout));
+        Assert.Equal(expectedFile, BoardCatalog.GetFactoryImageFileName(board, flash, layout));
     }
 
     [Fact]

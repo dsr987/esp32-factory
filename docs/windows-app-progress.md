@@ -18,7 +18,7 @@ Development branch: `feature/windows-desktop-app`
 - Process runner with argument-safe invocation, output capture, and process-tree cancellation.
 - Arduino CLI compile/upload and esptool flash command builders.
 - Asynchronous workflows for Build & Flash, Flash BIN, and Factory Reset, with explicit destructive confirmation.
-- Factory Reset availability is restricted to classic ESP32 4 MB because the current Factory CI only produces those merged images. C3/S3 reset is disabled until matching images are built.
+- Factory Reset uses a chip- and Flash-capacity-specific merged image. The CI now builds classic ESP32 4 MB, ESP32-C3 4 MB, and ESP32-S3 4/8/16 MB Basic/Extended images; the first matrix run must pass before these profiles are considered validated.
 - First-run toolchain setup/repair UI displays the current provisioning step and detailed failure diagnostics.
 - Managed toolchain discovery is isolated: when the managed Arduino CLI config is active, system-wide Arduino IDE packages are not incorrectly treated as installed in the managed data directory.
 - First-run toolchain setup UI and provisioning service:
