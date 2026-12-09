@@ -10,10 +10,13 @@ public class SketchDependencyScannerTests
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var sketch = Path.Combine(root, "Demo");
         var libraries = Path.Combine(root, "libraries", "MyLibrary", "src");
+        var core = Path.Combine(root, "core");
         try
         {
             Directory.CreateDirectory(sketch);
             Directory.CreateDirectory(libraries);
+            Directory.CreateDirectory(core);
+            File.WriteAllText(Path.Combine(core, "Arduino.h"), "#pragma once");
             File.WriteAllText(Path.Combine(sketch, "Demo.ino"), """
                 #include <Arduino.h>
                 #include "local_config.h"
@@ -23,7 +26,7 @@ public class SketchDependencyScannerTests
             File.WriteAllText(Path.Combine(sketch, "local_config.h"), "#pragma once");
             File.WriteAllText(Path.Combine(libraries, "MyLibrary.h"), "#pragma once");
 
-            var missing = SketchDependencyScanner.FindMissingHeaders(sketch, [Path.Combine(root, "libraries")]);
+            var missing = SketchDependencyScanner.FindMissingHeaders(sketch, [Path.Combine(root, "libraries"), core]);
 
             var dependency = Assert.Single(missing);
             Assert.Equal("MissingLibrary.h", dependency.Header);
@@ -40,16 +43,19 @@ public class SketchDependencyScannerTests
     {
         var root = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N"));
         var sketch = Path.Combine(root, "Demo");
+        var core = Path.Combine(root, "core");
         try
         {
             Directory.CreateDirectory(sketch);
+            Directory.CreateDirectory(core);
+            File.WriteAllText(Path.Combine(core, "Arduino.h"), "#pragma once");
             File.WriteAllText(Path.Combine(sketch, "Demo.ino"), """
                 #include <Arduino.h>
                 #include "config.h"
                 """);
             File.WriteAllText(Path.Combine(sketch, "config.h"), "#pragma once");
 
-            var missing = SketchDependencyScanner.FindMissingHeaders(sketch, []);
+            var missing = SketchDependencyScanner.FindMissingHeaders(sketch, [core]);
 
             Assert.Empty(missing);
         }
