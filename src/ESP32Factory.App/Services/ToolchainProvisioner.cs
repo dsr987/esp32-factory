@@ -128,7 +128,6 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
             foreach (var platform in platforms.EnumerateArray())
             {
                 if (!platform.TryGetProperty("id", out var id) ||
-                if (!platform.TryGetProperty("id", out var id) ||
                     id.GetString()?.Equals("esp32:esp32", StringComparison.OrdinalIgnoreCase) != true)
 
                 return platform.TryGetProperty("installed_version", out var installed) &&
