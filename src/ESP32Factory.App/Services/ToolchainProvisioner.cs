@@ -166,7 +166,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         string extractDirectory,
         IProgress<string>? progress)
     {
-        var apiUrl = $"https://api.github.com/repos/{library.Repository}/git/trees/{library.Commit}?recursive=1";
+        var apiUrl = $"https://api.github.com/repos/{library.Repository}/git/trees/{library.TreeSha}?recursive=1";
         using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
         request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
