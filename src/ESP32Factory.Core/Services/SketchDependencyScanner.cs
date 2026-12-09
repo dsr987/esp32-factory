@@ -7,7 +7,7 @@ public sealed record MissingSketchDependency(string Header, string ReferencedBy)
 public static class SketchDependencyScanner
 {
     private static readonly Regex IncludePattern = new(
-        @"^\\s*#\\s*include\\s*[<""]([^>""]+)[>""]",
+        @"^\s*#\s*include\s*[<""]([^>""]+)[>""]",
         RegexOptions.Compiled | RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     private static readonly HashSet<string> CompilerHeaders = new(StringComparer.OrdinalIgnoreCase)
@@ -47,7 +47,7 @@ public static class SketchDependencyScanner
             var content = File.ReadAllText(file);
             foreach (Match match in IncludePattern.Matches(content))
             {
-                var header = match.Groups[1].Value.Replace('\\\\', '/');
+                var header = match.Groups[1].Value.Replace('\\', '/');
                 var name = Path.GetFileName(header);
                 if (string.IsNullOrWhiteSpace(name) ||
                     CompilerHeaders.Contains(name) ||
