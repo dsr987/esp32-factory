@@ -22,11 +22,11 @@ Development branch: `feature/windows-desktop-app`
   - Creates an isolated Arduino CLI configuration under `%LOCALAPPDATA%\\ESP32Factory\\toolchain`.
   - Checks the managed core list before installing Arduino ESP32 Core 2.0.9, avoiding an unnecessary reinstall on subsequent runs; locates its esptool and `boot_app0.bin`.
 - Build and upload commands use the managed Arduino CLI configuration when it exists.
+- The first-run provisioner installs the Factory's three pinned libraries directly from immutable GitHub commits into the managed Arduino CLI `libraries` directory: AsyncTCP 1.1.4 (`dvarrel/AsyncTCP`), ESPAsyncWebServer 3.1.0 (`lacamera/ESPAsyncWebServer`), and ElegantOTA 3.1.0 (`ayushsharma82/ElegantOTA`). It validates each extracted `library.properties` name/version and required public header before replacing the managed copy.
 
 ## Not yet implemented / not yet verified
 
-- Automatic installation of pinned Arduino libraries from GitHub. The current provisioning action installs Arduino CLI and ESP32 Core only; project-specific libraries are not downloaded yet. Existing Factory dependencies require source/version compatibility review before they can be safely moved from Arduino Library Registry archives to immutable GitHub source revisions.
-- Automatic installation of pinned Arduino libraries from GitHub; dependency preflight currently reports unresolved headers but does not download or install them.
+- Cryptographic verification of downloaded library archive hashes against independently published expected digests. Source revisions are immutable commit-pinned and library manifests/required headers are validated, but archive SHA-256 values are currently logged rather than compared to a trusted checksum manifest.
 - Release packaging of the EXE, toolchain, partition CSVs, and matching Factory images.
 - Settings/repair page and persistent board/layout selection.
 - Detailed COM-port identification and classification of upload failures.
