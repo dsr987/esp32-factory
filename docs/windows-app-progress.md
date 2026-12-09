@@ -13,6 +13,7 @@ Development branch: `feature/windows-desktop-app`
 - Pre-build dependency preflight scans sketch source/header files for unresolved `#include` headers against the sketch, packaged libraries, and managed ESP32 Core/library directories; reports missing headers before compilation. This is a heuristic check, with the compiler remaining authoritative.
 - Full sketch-directory staging, including headers, sources, and resources; the selected partition table is staged as `partitions.csv`.
 - Partition validation for alignment, overlap, and Flash boundaries.
+- ESP32-S3 8 MiB and 16 MiB partition tables now allocate the additional Flash capacity to SPIFFS while preserving the existing Basic/Extended OTA slot sizes and reserving the final 64 KiB for coredump.
 - App-only image validation for ESP image magic and OTA-slot size.
 - Process runner with argument-safe invocation, output capture, and process-tree cancellation.
 - Arduino CLI compile/upload and esptool flash command builders.
@@ -38,6 +39,7 @@ Development branch: `feature/windows-desktop-app`
 - Visible progress bar and cancellation control in the UI.
 - Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
 - Factory images for C3 and S3.
+- Physical validation of the expanded ESP32-S3 8/16 MiB SPIFFS layouts on hardware.
 
 ## Safety constraints
 
