@@ -33,6 +33,8 @@ concurrency:
 jobs:
   factory:
     uses: ./.github/workflows/build-factory.yml
+    permissions:
+      contents: write
 
   build:
     needs: factory
