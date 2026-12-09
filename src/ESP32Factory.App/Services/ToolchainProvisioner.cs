@@ -20,6 +20,23 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         "https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json";
     private const string Esp32CoreVersion = "2.0.9";
 
+    private sealed record PinnedLibrary(
+        string Name,
+        string Version,
+        string Repository,
+        string Commit,
+        string RequiredHeader);
+
+    private static readonly PinnedLibrary[] RequiredLibraries =
+    [
+        new("AsyncTCP", "1.1.4", "dvarrel/AsyncTCP",
+            "e049f0d8700947d93899b45fe142d01feb52fcab", "AsyncTCP.h"),
+        new("ESPAsyncWebServer", "3.1.0", "lacamera/ESPAsyncWebServer",
+            "3d5af8ff6b1057da0813941ebcfa1981c5434d40", "ESPAsyncWebServer.h"),
+        new("ElegantOTA", "3.1.0", "ayushsharma82/ElegantOTA",
+            "416b7f978d99e04bc7d12574341be71de818e836", "ElegantOTA.h")
+    ];
+
     public async Task<ToolchainPaths> ProvisionAsync(IProgress<string>? progress = null)
     {
         var root = Path.Combine(
@@ -58,6 +75,8 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
                 ["core", "install", $"esp32:esp32@{Esp32CoreVersion}"], root, progress);
         }
 
+        await EnsureLibrariesAsync(userDirectory, downloadsDirectory, progress);
+
         var result = ToolchainLocator.Locate();
         if (!result.CanBuild)
             throw new InvalidOperationException("Arduino CLI завершил установку, но ESP32 Core 2.0.9 не найден.");
@@ -66,6 +85,88 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
 
         progress?.Report("Arduino CLI 1.6.0, ESP32 Core 2.0.9, esptool и boot_app0.bin готовы.");
         return result;
+    }
+
+    private static async Task EnsureLibrariesAsync(
+        string userDirectory,
+        string downloadsDirectory,
+        IProgress<string>? progress)
+    {
+        var librariesDirectory = Path.Combine(userDirectory, "libraries");
+        Directory.CreateDirectory(librariesDirectory);
+
+        using var client = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("ESP32Factory/1.0");
+
+        foreach (var library in RequiredLibraries)
+        {
+            var targetDirectory = Path.Combine(librariesDirectory, library.Name);
+            var installedProperties = Path.Combine(targetDirectory, "library.properties");
+            if (IsExpectedLibrary(installedProperties, library) &&
+                File.Exists(Path.Combine(targetDirectory, "src", library.RequiredHeader)))
+            {
+                progress?.Report($"{library.Name} {library.Version} уже установлена.");
+                continue;
+            }
+
+            progress?.Report($"Загрузка {library.Name} {library.Version} из GitHub ({library.Commit[..7]})...");
+            var archivePath = Path.Combine(downloadsDirectory, $"{library.Name}-{library.Commit}.zip");
+            var archiveUrl = $"https://codeload.github.com/{library.Repository}/zip/{library.Commit}";
+            using (var response = await client.GetAsync(archiveUrl, HttpCompletionOption.ResponseHeadersRead))
+            {
+                response.EnsureSuccessStatusCode();
+                await using var source = await response.Content.ReadAsStreamAsync();
+                await using var destination = File.Create(archivePath);
+                await source.CopyToAsync(destination);
+            }
+
+            await using (var archive = File.OpenRead(archivePath))
+            {
+                if (archive.Length == 0)
+                    throw new InvalidDataException($"GitHub вернул пустой архив для {library.Name}.");
+                var digest = Convert.ToHexString(await SHA256.HashDataAsync(archive)).ToLowerInvariant();
+                progress?.Report($"{library.Name}: архив получен, SHA-256 {digest[..16]}…");
+            }
+
+            var extractDirectory = Path.Combine(downloadsDirectory, $"extract-{library.Name}");
+            if (Directory.Exists(extractDirectory))
+                Directory.Delete(extractDirectory, recursive: true);
+            Directory.CreateDirectory(extractDirectory);
+            ZipFile.ExtractToDirectory(archivePath, extractDirectory, overwriteFiles: true);
+
+            var propertiesFile = Directory.EnumerateFiles(
+                    extractDirectory, "library.properties", SearchOption.AllDirectories)
+                .FirstOrDefault(path => IsExpectedLibrary(path, library));
+            if (propertiesFile is null)
+                throw new InvalidDataException(
+                    $"Архив {library.Name} не содержит library.properties с ожидаемыми именем и версией {library.Version}.");
+
+            var sourceDirectory = Path.GetDirectoryName(propertiesFile)!;
+            if (!File.Exists(Path.Combine(sourceDirectory, "src", library.RequiredHeader)))
+                throw new InvalidDataException(
+                    $"В библиотеке {library.Name} отсутствует обязательный заголовок {library.RequiredHeader}.");
+
+            if (Directory.Exists(targetDirectory))
+                Directory.Delete(targetDirectory, recursive: true);
+            Directory.Move(sourceDirectory, targetDirectory);
+            Directory.Delete(extractDirectory, recursive: true);
+
+            progress?.Report($"{library.Name} {library.Version} установлена из закреплённого GitHub commit.");
+        }
+    }
+
+    private static bool IsExpectedLibrary(string propertiesPath, PinnedLibrary expected)
+    {
+        if (!File.Exists(propertiesPath))
+            return false;
+
+        var text = File.ReadAllText(propertiesPath);
+        var name = Regex.Match(text, @"(?m)^name\\s*=\\s*(.+?)\\s*$");
+        var version = Regex.Match(text, @"(?m)^version\\s*=\\s*(.+?)\\s*$");
+        return name.Success &&
+               version.Success &&
+               name.Groups[1].Value.Trim().Equals(expected.Name, StringComparison.OrdinalIgnoreCase) &&
+               version.Groups[1].Value.Trim().Equals(expected.Version, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task EnsureArduinoCliAsync(
