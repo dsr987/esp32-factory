@@ -25,16 +25,20 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
         string Version,
         string Repository,
         string Commit,
+        string TreeSha,
         string RequiredHeader);
 
     private static readonly PinnedLibrary[] RequiredLibraries =
     [
         new("AsyncTCP", "1.1.4", "dvarrel/AsyncTCP",
-            "e049f0d8700947d93899b45fe142d01feb52fcab", "AsyncTCP.h"),
+            "e049f0d8700947d93899b45fe142d01feb52fcab",
+            "e6c356b72214af8e6382ba72e8c1651b90bab03b", "AsyncTCP.h"),
         new("ESPAsyncWebServer", "3.1.0", "lacamera/ESPAsyncWebServer",
-            "3d5af8ff6b1057da0813941ebcfa1981c5434d40", "ESPAsyncWebServer.h"),
+            "3d5af8ff6b1057da0813941ebcfa1981c5434d40",
+            "361246228bcc36e0a7cfaac6466613a56fe4f909", "ESPAsyncWebServer.h"),
         new("ElegantOTA", "3.1.0", "ayushsharma82/ElegantOTA",
-            "416b7f978d99e04bc7d12574341be71de818e836", "ElegantOTA.h")
+            "416b7f978d99e04bc7d12574341be71de818e836",
+            "8024ef77f1ab1519039c61a809529dbcfb137980", "ElegantOTA.h")
     ];
 
     public async Task<ToolchainPaths> ProvisionAsync(IProgress<string>? progress = null)
@@ -133,6 +137,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
                 Directory.Delete(extractDirectory, recursive: true);
             Directory.CreateDirectory(extractDirectory);
             ZipFile.ExtractToDirectory(archivePath, extractDirectory, overwriteFiles: true);
+            await VerifyPinnedArchiveAsync(client, library, extractDirectory, progress);
 
             var propertiesFile = Directory.EnumerateFiles(
                     extractDirectory, "library.properties", SearchOption.AllDirectories)
@@ -153,6 +158,97 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
 
             progress?.Report($"{library.Name} {library.Version} установлена из закреплённого GitHub commit.");
         }
+    }
+
+    private static async Task VerifyPinnedArchiveAsync(
+        HttpClient client,
+        PinnedLibrary library,
+        string extractDirectory,
+        IProgress<string>? progress)
+    {
+        var apiUrl = $"https://api.github.com/repos/{library.Repository}/git/trees/{library.Commit}?recursive=1";
+        using var request = new HttpRequestMessage(HttpMethod.Get, apiUrl);
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+
+        using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead);
+        response.EnsureSuccessStatusCode();
+        await using var responseStream = await response.Content.ReadAsStreamAsync();
+        using var document = await JsonDocument.ParseAsync(responseStream);
+        var root = document.RootElement;
+
+        if (root.TryGetProperty("truncated", out var truncated) && truncated.GetBoolean())
+            throw new InvalidDataException($"GitHub вернул неполное дерево исходников {library.Name}.");
+
+        if (!root.TryGetProperty("sha", out var treeSha) ||
+            !treeSha.GetString()?.Equals(library.TreeSha, StringComparison.OrdinalIgnoreCase) == true)
+            throw new InvalidDataException($"Git tree SHA для {library.Name} не совпадает с закреплённым значением.");
+
+        if (!root.TryGetProperty("tree", out var entries) || entries.ValueKind != JsonValueKind.Array)
+            throw new InvalidDataException($"GitHub не вернул файловое дерево {library.Name}.");
+
+        var archiveRoots = Directory.GetDirectories(extractDirectory);
+        if (archiveRoots.Length != 1)
+            throw new InvalidDataException($"Неожиданная структура GitHub-архива {library.Name}.");
+        var archiveRoot = archiveRoots[0];
+
+        var expectedFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var entry in entries.EnumerateArray())
+        {
+            if (!entry.TryGetProperty("type", out var type) ||
+                !type.GetString()?.Equals("blob", StringComparison.Ordinal) == true)
+                continue;
+
+            var path = entry.GetProperty("path").GetString()
+                ?? throw new InvalidDataException($"GitHub вернул файл без имени для {library.Name}.");
+            var sha = entry.GetProperty("sha").GetString()
+                ?? throw new InvalidDataException($"GitHub вернул файл без SHA для {library.Name}.");
+            expectedFiles.Add(path.Replace('/', Path.DirectorySeparatorChar), sha);
+        }
+
+        if (expectedFiles.Count == 0)
+            throw new InvalidDataException($"GitHub вернул пустое дерево исходников {library.Name}.");
+
+        var actualFiles = Directory.EnumerateFiles(archiveRoot, "*", SearchOption.AllDirectories)
+            .ToDictionary(
+                path => Path.GetRelativePath(archiveRoot, path),
+                path => path,
+                StringComparer.Ordinal);
+
+        if (actualFiles.Count != expectedFiles.Count)
+            throw new InvalidDataException(
+                $"Состав архива {library.Name} не совпадает с закреплённым Git commit: " +
+                $"ожидалось {expectedFiles.Count} файлов, получено {actualFiles.Count}.");
+
+        foreach (var (relativePath, expectedSha) in expectedFiles)
+        {
+            if (!actualFiles.TryGetValue(relativePath, out var filePath))
+                throw new InvalidDataException($"В архиве {library.Name} отсутствует файл {relativePath}.");
+
+            await using var stream = File.OpenRead(filePath);
+            using var gitBlob = IncrementalHash.CreateHash(HashAlgorithmName.SHA1);
+            var header = Encoding.ASCII.GetBytes($"blob {stream.Length}\\0");
+            gitBlob.AppendData(header);
+
+            using var sha256 = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[64 * 1024];
+            int read;
+            while ((read = await stream.ReadAsync(buffer)) > 0)
+            {
+                gitBlob.AppendData(buffer, 0, read);
+                sha256.AppendData(buffer, 0, read);
+            }
+
+            var actualGitSha = Convert.ToHexString(gitBlob.GetHashAndReset()).ToLowerInvariant();
+            if (!actualGitSha.Equals(expectedSha, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(
+                    $"Проверка Git blob SHA не пройдена для {library.Name}/{relativePath}.");
+
+            var actualSha256 = Convert.ToHexString(sha256.GetHashAndReset()).ToLowerInvariant();
+            progress?.Report($"{library.Name}: проверен {relativePath} (SHA-256 {actualSha256[..12]}…).");
+        }
+
+        progress?.Report($"{library.Name}: все {expectedFiles.Count} файлов сверены с Git tree {library.TreeSha[..12]}…");
     }
 
     private static bool IsExpectedLibrary(string propertiesPath, PinnedLibrary expected)
