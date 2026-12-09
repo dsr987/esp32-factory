@@ -106,7 +106,7 @@ public sealed class ToolchainProvisioner(ExternalProcessRunner processRunner)
     }
 
     private static bool HasExpectedCliVersion(string output) =>
-        Regex.IsMatch(output, $@"\\bVersion:\\s*{Regex.Escape(ArduinoCliVersion)}(?:\\s|$)",
+        Regex.IsMatch(output, $@"\bVersion:\s*{Regex.Escape(ArduinoCliVersion)}(?:\s|$)",
             RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     private static bool IsCoreInstalled(string json, string expectedVersion)
