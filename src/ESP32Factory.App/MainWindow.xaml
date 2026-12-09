@@ -53,7 +53,7 @@
                     </ComboBox>
                 </StackPanel>
                 <StackPanel Grid.Column="1" Margin="0,0,14,0">
-                    <TextBlock Text="Flash" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,7" />
+                    <TextBlock Text="Flash, МБ" Foreground="{StaticResource MutedBrush}" Margin="0,0,0,7" />
                     <ComboBox ItemsSource="{Binding FlashSizes}" SelectedItem="{Binding SelectedFlashSize}"
                               Foreground="#000000" Background="#FFFFFF">
                         <ComboBox.ItemTemplate>
