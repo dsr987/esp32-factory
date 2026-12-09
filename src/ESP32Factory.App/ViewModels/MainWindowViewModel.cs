@@ -31,6 +31,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _toolchainProgress = "Установка инструментов ещё не запускалась.";
     private string? _sketchDirectory;
     private string? _binPath;
+    private CancellationTokenSource? _operationCancellation;
+    private bool _isBusy;
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -80,6 +82,20 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             SaveSettings();
         }
     }
+
+    public bool IsBusy
+    {
+        get => _isBusy;
+        private set
+        {
+            if (!Set(ref _isBusy, value)) return;
+            OnPropertyChanged(nameof(CanCancelOperation));
+            (CancelOperationCommand as RelayCommand)?.RaiseCanExecuteChanged();
+            RefreshCommandStates();
+        }
+    }
+
+    public bool CanCancelOperation => IsBusy;
 
     public string Status
     {
@@ -184,6 +200,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     }
 
     public ICommand InstallToolchainCommand { get; }
+    public ICommand CancelOperationCommand { get; }
     public ICommand RefreshPortsCommand { get; }
     public ICommand SelectSketchCommand { get; }
     public ICommand SelectBinCommand { get; }
@@ -204,13 +221,14 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         _selectedSketch = _sketchDirectory ?? "Скетч не выбран";
         _selectedBin = _binPath ?? "BIN-файл не выбран";
 
-        InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync);
+        InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync, () => !IsBusy);
+        CancelOperationCommand = new RelayCommand(CancelOperation, () => IsBusy);
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
         SelectSketchCommand = new RelayCommand(SelectSketch);
         SelectBinCommand = new RelayCommand(SelectBin);
-        BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => CanBuildFlash);
-        FlashBinCommand = new AsyncRelayCommand(FlashBinAsync, () => CanFlashBin);
-        FactoryResetCommand = new AsyncRelayCommand(FactoryResetAsync, () => CanFactoryReset);
+        BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => !IsBusy && CanBuildFlash);
+        FlashBinCommand = new AsyncRelayCommand(FlashBinAsync, () => !IsBusy && CanFlashBin);
+        FactoryResetCommand = new AsyncRelayCommand(FactoryResetAsync, () => !IsBusy && CanFactoryReset);
         FlashSizes.Clear();
         foreach (var size in _selectedBoard.FlashSizesMb) FlashSizes.Add(size);
         RefreshPorts();
@@ -224,6 +242,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private async Task InstallToolchainAsync()
     {
+        if (IsBusy) return;
+        var token = BeginOperation();
         try
         {
             Status = "Установка инструментов";
@@ -235,12 +255,18 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 ToolchainProgress = message;
                 Log(message);
             });
-            _toolchain = await provisioner.ProvisionAsync(progress);
+            _toolchain = await provisioner.ProvisionAsync(progress, token);
             OnPropertyChanged(nameof(ToolchainStatus));
             RefreshCommandStates();
             Status = "Инструменты готовы";
             ToolchainProgress = "Arduino CLI, ESP32 Core, esptool и библиотеки проверены.";
             Log("Toolchain установлен и проверен.");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Установка инструментов отменена";
+            ToolchainProgress = "Операция отменена пользователем.";
+            Log("Установка toolchain отменена.");
         }
         catch (Exception ex)
         {
@@ -252,6 +278,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(ToolchainStatus));
             RefreshCommandStates();
         }
+        finally { EndOperation(); }
     }
 
     private void SelectSketch()
@@ -301,8 +328,9 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     private async Task BuildFlashAsync()
     {
-        if (!CanBuildFlash || !_toolchain.CanBuild || _toolchain.ArduinoCli is null || _sketchDirectory is null || SelectedPort is null)
+        if (IsBusy || !CanBuildFlash || !_toolchain.CanBuild || _toolchain.ArduinoCli is null || _sketchDirectory is null || SelectedPort is null)
             return;
+        var token = BeginOperation();
 
         try
         {
@@ -349,7 +377,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             var compile = ArduinoCliCommandBuilder.BuildCompile(
                 _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
                 staged.StagedDirectory, buildDirectory, _toolchain.ArduinoConfigFile);
-            var compileResult = await _processRunner.RunAsync(compile, progress);
+            var compileResult = await _processRunner.RunAsync(compile, progress, token);
             if (!compileResult.Succeeded)
                 throw new InvalidOperationException($"Arduino CLI завершился с кодом {compileResult.ExitCode}. Проверьте журнал.");
 
@@ -357,12 +385,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             var upload = ArduinoCliCommandBuilder.BuildUpload(
                 _toolchain.ArduinoCli, SelectedBoard.Fqbn + $":FlashSize={SelectedFlashSize}M",
                 staged.StagedDirectory, buildDirectory, SelectedPort, _toolchain.ArduinoConfigFile);
-            var uploadResult = await _processRunner.RunAsync(upload, progress);
+            var uploadResult = await _processRunner.RunAsync(upload, progress, token);
             if (!uploadResult.Succeeded)
                 throw new InvalidOperationException($"Загрузка завершилась с кодом {uploadResult.ExitCode}. Проверьте подключение и BOOT-режим.");
 
             Status = "Сборка и прошивка завершены";
             Log("Успешно: скетч собран и загружен.");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Операция отменена";
+            Log("Сборка/прошивка отменена пользователем.");
         }
         catch (Exception ex)
         {
@@ -370,13 +403,15 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             Log($"ОШИБКА: {ex.Message}");
             MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { EndOperation(); }
     }
 
     private async Task FlashBinAsync()
     {
-        if (!CanFlashBin || _toolchain.Esptool is null || _toolchain.BootApp0 is null ||
+        if (IsBusy || !CanFlashBin || _toolchain.Esptool is null || _toolchain.BootApp0 is null ||
             _binPath is null || SelectedPort is null)
             return;
+        var token = BeginOperation();
 
         try
         {
@@ -395,12 +430,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 _toolchain.BootApp0, _binPath, _appRoot);
             Status = "Прошивка BIN";
             Log($"Запись app-only BIN в OTA slot 0: {validation.Size:N0} байт.");
-            var result = await _processRunner.RunAsync(command, new Progress<string>(Log));
+            var result = await _processRunner.RunAsync(command, new Progress<string>(Log), token);
             if (!result.Succeeded)
                 throw new InvalidOperationException($"esptool завершился с кодом {result.ExitCode}.");
 
             Status = "BIN прошит";
             Log("Успешно: BIN загружен в OTA slot 0.");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Операция отменена";
+            Log("Прошивка BIN отменена пользователем.");
         }
         catch (Exception ex)
         {
@@ -408,6 +448,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             Log($"ОШИБКА: {ex.Message}");
             MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { EndOperation(); }
     }
 
     private async Task FactoryResetAsync()
@@ -427,6 +468,8 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             MessageBoxImage.Warning);
         if (answer != MessageBoxResult.Yes) return;
 
+        if (IsBusy) return;
+        var token = BeginOperation();
         try
         {
             Status = "Стирание Flash";
@@ -434,19 +477,24 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             var progress = new Progress<string>(Log);
             var erase = EsptoolCommandBuilder.BuildEraseFlash(
                 _toolchain.Esptool, SelectedBoard.Chip, SelectedPort, _appRoot);
-            var eraseResult = await _processRunner.RunAsync(erase, progress);
+            var eraseResult = await _processRunner.RunAsync(erase, progress, token);
             if (!eraseResult.Succeeded)
                 throw new InvalidOperationException($"Стирание Flash завершилось с кодом {eraseResult.ExitCode}.");
 
             Status = "Запись Factory";
             var write = EsptoolCommandBuilder.BuildWriteFactoryImage(
                 _toolchain.Esptool, SelectedBoard.Chip, SelectedPort, imagePath, _appRoot);
-            var writeResult = await _processRunner.RunAsync(write, progress);
+            var writeResult = await _processRunner.RunAsync(write, progress, token);
             if (!writeResult.Succeeded)
                 throw new InvalidOperationException($"Запись Factory завершилась с кодом {writeResult.ExitCode}.");
 
             Status = "Factory установлена";
             Log("Успешно: Factory-образ записан.");
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Factory Reset отменён. Если Flash уже был стёрт, потребуется повторная прошивка Factory-образа.";
+            Log("Factory Reset отменён пользователем. Проверьте состояние платы перед дальнейшим использованием.");
         }
         catch (Exception ex)
         {
@@ -454,6 +502,28 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             Log($"ОШИБКА: {ex.Message}");
             MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+        finally { EndOperation(); }
+    }
+
+    private CancellationToken BeginOperation()
+    {
+        _operationCancellation = new CancellationTokenSource();
+        IsBusy = true;
+        return _operationCancellation.Token;
+    }
+
+    private void CancelOperation()
+    {
+        if (_operationCancellation is null) return;
+        Log("Запрошена отмена операции...");
+        _operationCancellation.Cancel();
+    }
+
+    private void EndOperation()
+    {
+        _operationCancellation?.Dispose();
+        _operationCancellation = null;
+        IsBusy = false;
     }
 
     private void SaveSettings()
