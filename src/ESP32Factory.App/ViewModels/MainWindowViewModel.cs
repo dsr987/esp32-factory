@@ -240,6 +240,31 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
         try
         {
+            Status = "Проверка зависимостей скетча";
+            var dependencyRoots = new List<string>();
+            if (_toolchain.Esp32CoreDirectory is not null)
+                dependencyRoots.Add(_toolchain.Esp32CoreDirectory);
+            dependencyRoots.Add(Path.Combine(_appRoot, "libraries"));
+            if (_toolchain.ArduinoConfigFile is not null)
+            {
+                var configRoot = Path.GetDirectoryName(_toolchain.ArduinoConfigFile);
+                if (!string.IsNullOrWhiteSpace(configRoot))
+                    dependencyRoots.Add(Path.Combine(configRoot, "user", "libraries"));
+            }
+
+            var missingHeaders = SketchDependencyScanner.FindMissingHeaders(_sketchDirectory, dependencyRoots);
+            if (missingHeaders.Count > 0)
+            {
+                var details = string.Join(Environment.NewLine,
+                    missingHeaders.Select(x => $"• {x.Header} (подключён в {x.ReferencedBy})"));
+                throw new InvalidOperationException(
+                    "Не найдены заголовки зависимостей скетча:" + Environment.NewLine +
+                    details + Environment.NewLine + Environment.NewLine +
+                    "Установите соответствующие библиотеки в каталог libraries и повторите сборку. " +
+                    "Это предварительная проверка; окончательную совместимость подтверждает компилятор.");
+            }
+
+            Log("Предварительная проверка заголовков пройдена.");
             Status = "Подготовка скетча";
             Directory.CreateDirectory(_workRoot);
             var partitionCsv = BoardCatalog.GetPartitionCsvPath(_appRoot, SelectedBoard.Id, SelectedFlashSize, SelectedLayout);
