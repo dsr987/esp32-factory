@@ -104,6 +104,7 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding BoardStatus}" Foreground="{StaticResource MutedBrush}"
@@ -112,9 +113,14 @@
                                    FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding ToolchainProgress}" Foreground="{StaticResource AccentBrush}"
                                    FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <ProgressBar Height="4" Margin="0,8,12,0" IsIndeterminate="{Binding IsBusy}"
+                                     IsEnabled="{Binding IsBusy}" />
                     </StackPanel>
-                    <Button Grid.Column="1" Content="Установить / восстановить инструменты" Margin="16,0,0,0"
+                    <Button Grid.Column="1" Content="Установить / восстановить инструменты" Margin="16,0,8,0"
                             VerticalAlignment="Center" Command="{Binding InstallToolchainCommand}" />
+                    <Button Grid.Column="2" Content="Отменить" Margin="0" Padding="14,8"
+                            VerticalAlignment="Center" Command="{Binding CancelOperationCommand}"
+                            IsEnabled="{Binding IsBusy}" />
                 </Grid>
             </Border>
             <Grid Grid.Row="1" Margin="0,0,0,14">
