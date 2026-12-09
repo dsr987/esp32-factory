@@ -33,7 +33,8 @@ Initial target capacities:
 - Select or drag-and-drop a sketch directory.
 - Copy/build the complete sketch tree, including headers, source files, and assets; do not copy only the .ino file.
 - Validate that the primary .ino filename matches the sketch directory name as required by Arduino CLI.
-- Select board, Flash size, and Basic/Extended layout.
+- Select board, Flash capacity, and Basic/Extended partition layout in the shared profile strip.
+- Show the calculated OTA application-slot capacity for the selected Flash/layout combination.
 - Use the selected board profile's FQBN and exact partition CSV.
 - Display build output and progress; preserve complete logs for diagnosis.
 - Upload the resulting application through the selected COM port.
@@ -85,7 +86,7 @@ Initial target capacities:
 ## UI
 
 - One main window with three clear operation cards/actions: Build & Flash, Flash BIN, Factory Reset.
-- A compact device/profile strip: board, Flash size, layout, COM port.
+- A compact device/profile strip: board, Flash capacity (MB), partition layout, COM port, and calculated OTA slot capacity.
 - Progress indicator, live log panel, and clear success/failure state.
 - Settings/Toolchain page showing installed versions and a repair/update action.
 - No console window for normal use; detailed logs remain accessible.
