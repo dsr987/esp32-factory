@@ -52,6 +52,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             OnPropertyChanged(nameof(BoardStatus));
             OnPropertyChanged(nameof(StorageStatus));
             RefreshCommandStates();
+            SaveSettings();
             Log($"Выбрана плата: {value.Name}.");
         }
     }
@@ -65,6 +66,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             RefreshCommandStates();
             OnPropertyChanged(nameof(BoardStatus));
             OnPropertyChanged(nameof(StorageStatus));
+            SaveSettings();
         }
     }
 
@@ -75,6 +77,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         {
             if (!Set(ref _selectedPort, value)) return;
             RefreshCommandStates();
+            SaveSettings();
         }
     }
 
@@ -104,6 +107,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             if (!Set(ref _selectedLayout, value)) return;
             OnPropertyChanged(nameof(StorageStatus));
             RefreshCommandStates();
+            SaveSettings();
         }
     }
 
@@ -189,6 +193,17 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public MainWindowViewModel()
     {
+        var settings = AppSettingsStore.Load();
+        _selectedBoard = BoardCatalog.All.FirstOrDefault(x => x.Id == settings.BoardId) ?? BoardCatalog.All[0];
+        _selectedFlashSize = _selectedBoard.FlashSizesMb.Contains(settings.FlashSizeMb)
+            ? settings.FlashSizeMb
+            : _selectedBoard.FlashSizesMb[0];
+        _selectedLayout = settings.Layout is "Basic" or "Extended" ? settings.Layout : "Basic";
+        _sketchDirectory = Directory.Exists(settings.SketchDirectory) ? settings.SketchDirectory : null;
+        _binPath = File.Exists(settings.BinPath) ? settings.BinPath : null;
+        _selectedSketch = _sketchDirectory ?? "Скетч не выбран";
+        _selectedBin = _binPath ?? "BIN-файл не выбран";
+
         InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync);
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
         SelectSketchCommand = new RelayCommand(SelectSketch);
@@ -196,8 +211,13 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => CanBuildFlash);
         FlashBinCommand = new AsyncRelayCommand(FlashBinAsync, () => CanFlashBin);
         FactoryResetCommand = new AsyncRelayCommand(FactoryResetAsync, () => CanFactoryReset);
+        FlashSizes.Clear();
+        foreach (var size in _selectedBoard.FlashSizesMb) FlashSizes.Add(size);
         RefreshPorts();
+        if (!string.IsNullOrWhiteSpace(settings.ComPort) && Ports.Contains(settings.ComPort))
+            SelectedPort = settings.ComPort;
         Log("ESP32 Factory Desktop запущен.");
+        Log("Настройки предыдущего сеанса восстановлены.");
         Log(ToolchainStatus + ".");
         Log("Поддерживаются профили ESP32, ESP32-C3 и ESP32-S3. Доступность действий зависит от файлов toolchain и Factory-образов.");
     }
@@ -248,6 +268,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         SelectedSketch = _sketchDirectory ?? dialog.FileName;
         Log($"Выбран каталог скетча: {_sketchDirectory}");
         RefreshCommandStates();
+        SaveSettings();
     }
 
     private void SelectBin()
@@ -264,6 +285,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         SelectedBin = dialog.FileName;
         Log($"Выбран BIN: {_binPath}");
         RefreshCommandStates();
+        SaveSettings();
     }
 
     private void RefreshPorts()
@@ -431,6 +453,20 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
             Status = "Ошибка Factory Reset";
             Log($"ОШИБКА: {ex.Message}");
             MessageBox.Show(ex.Message, "ESP32 Factory", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void SaveSettings()
+    {
+        try
+        {
+            AppSettingsStore.Save(new AppSettings(
+                SelectedBoard.Id, SelectedFlashSize, SelectedLayout,
+                SelectedPort, _sketchDirectory, _binPath));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log($"Не удалось сохранить настройки: {ex.Message}");
         }
     }
 
