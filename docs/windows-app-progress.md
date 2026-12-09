@@ -18,7 +18,7 @@ Development branch: `feature/windows-desktop-app`
 - Process runner with argument-safe invocation, output capture, and process-tree cancellation.
 - Arduino CLI compile/upload and esptool flash command builders.
 - Asynchronous workflows for Build & Flash, Flash BIN, and Factory Reset, with explicit destructive confirmation.
-- Factory Reset uses a chip- and Flash-capacity-specific merged image. The CI now builds classic ESP32 4 MB, ESP32-C3 4 MB, and ESP32-S3 4/8/16 MB Basic/Extended images; the first matrix run must pass before these profiles are considered validated.
+- Factory Reset uses a chip- and Flash-capacity-specific merged image. The Factory CI successfully built classic ESP32 4 MB, ESP32-C3 4 MB, and ESP32-S3 4/8/16 MB Basic/Extended images (10 matching combinations).
 - First-run toolchain setup/repair UI displays the current provisioning step and detailed failure diagnostics.
 - Managed toolchain discovery is isolated: when the managed Arduino CLI config is active, system-wide Arduino IDE packages are not incorrectly treated as installed in the managed data directory.
 - First-run toolchain setup UI and provisioning service:
@@ -27,18 +27,19 @@ Development branch: `feature/windows-desktop-app`
   - Creates an isolated Arduino CLI configuration under `%LOCALAPPDATA%\\ESP32Factory\\toolchain`.
   - Checks the managed core list before installing Arduino ESP32 Core 2.0.9, avoiding an unnecessary reinstall on subsequent runs; locates its esptool and `boot_app0.bin`.
 - Build and upload commands use the managed Arduino CLI configuration when it exists.
-- The first-run provisioner installs the Factory's three pinned libraries directly from immutable GitHub commits into the managed Arduino CLI `libraries` directory: AsyncTCP 1.1.4 (`dvarrel/AsyncTCP`), ESPAsyncWebServer 3.1.0 (`lacamera/ESPAsyncWebServer`), and ElegantOTA 3.1.0 (`ayushsharma82/ElegantOTA`). It validates each extracted `library.properties` name/version and required public header before replacing the managed copy.
+- The first-run provisioner installs the Factory's three pinned libraries directly from immutable GitHub commits into the managed Arduino CLI `libraries` directory: AsyncTCP 1.1.4 (`dvarrel/AsyncTCP`), ESPAsyncWebServer 3.1.0 (`lacamera/ESPAsyncWebServer`), and ElegantOTA 3.1.0 (`ayushsharma82/ElegantOTA`). It validates the pinned Git tree SHA, verifies every extracted file against the Git blob SHA from that tree, then checks each `library.properties` name/version and required public header before replacing the managed copy.
+- The Windows workflow now calls the Factory build workflow as a reusable job, then assembles a portable ZIP containing the self-contained EXE, all matching Factory images, binary and CSV partition tables, boot_app0, checksums, and a README. The archive is uploaded as a 30-day GitHub Actions artifact.
 
 ## Not yet implemented / not yet verified
 
-- Cryptographic verification of downloaded library archive hashes against independently published expected digests. Source revisions are immutable commit-pinned and library manifests/required headers are validated, but archive SHA-256 values are currently logged rather than compared to a trusted checksum manifest.
+- The library archive itself does not have a separately published SHA-256 checksum. Integrity is instead verified file-by-file against the immutable GitHub commit tree and its Git blob object hashes before installation.
 - Toolchain installation has not yet been validated on the user's Windows machine; CI only verifies compilation of the application, not the live download/install workflow.
-- Release packaging of the EXE, toolchain, partition CSVs, and matching Factory images.
+- First end-to-end execution of the new portable ZIP on the user's Windows machine, including the first-run toolchain download/install.
 - Dedicated settings/repair page and persistent board/layout selection.
 - Detailed COM-port identification and classification of upload failures.
 - Visible progress bar and cancellation control in the UI.
 - Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
-- Factory images for C3 and S3.
+
 - Physical validation of the expanded ESP32-S3 8/16 MiB SPIFFS layouts on hardware.
 
 ## Safety constraints
