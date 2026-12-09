@@ -22,20 +22,21 @@ Implemented on `feature/windows-desktop-app`:
 - Imported the current C3 and S3 partition CSV profiles from the repository's main branch.
 - Expanded board profile resolution for ESP32, ESP32-C3, and ESP32-S3 with explicit Flash-size validation.
 - Added deterministic mapping from board / Flash / layout to the exact partition CSV.
-- Added Factory image naming rules. S3 Factory Reset is deliberately limited to the 16 MB image produced by the current Factory CI; 4 MB and 8 MB S3 profiles do not expose Factory Reset.
 - Added esptool command builders for app-only BIN writes, full Flash erase, and merged Factory image writes.
 - Added tests for board-profile mapping and esptool command construction.
-- Added toolchain discovery for app-local files and the Arduino15 ESP32 Core 2.0.9 installation.
+- Added toolchain discovery for app-local files, a managed toolchain directory, and the system Arduino15 installation.
+- Added support for passing an app-managed Arduino CLI configuration file to compile and upload commands.
 - Connected the WPF operation cards to asynchronous workflows:
   - Build & Flash stages the complete sketch, validates the selected partition table, compiles with Arduino CLI, then uploads over the selected COM port.
   - Flash BIN validates ESP image magic and OTA slot size, then writes `boot_app0.bin` and the app image to the same offsets used by the BAT flasher.
   - Factory Reset requires a matching image, asks for destructive confirmation, erases Flash, then writes the merged image.
+- Corrected Factory Reset availability: the current Factory CI only produces merged images for classic ESP32 4 MB. C3 and S3 reset actions remain disabled until matching chip-specific images are built and packaged.
 - Operation buttons are enabled only when the required files, profile, and COM port are available. Missing toolchain/image files keep the relevant operation disabled.
 - The UI displays the detected toolchain state.
 
 ## Remaining work
 
-- Add first-run toolchain provisioning: download/verify Arduino CLI and install the pinned ESP32 Core 2.0.9 plus required libraries.
+- Add first-run toolchain provisioning: download/verify Arduino CLI and install the pinned ESP32 Core 2.0.9 plus required libraries from verified upstream sources.
 - Package app-local Arduino CLI, esptool, boot_app0, partition tables, and board-specific Factory images into a release bundle.
 - Add settings / toolchain repair page and persistent board/layout selection.
 - Improve COM-port identification and error classification.
