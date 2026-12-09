@@ -28,6 +28,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string _selectedSketch = "Скетч не выбран";
     private string _selectedBin = "BIN-файл не выбран";
     private string _selectedLayout = "Basic";
+    private string _toolchainProgress = "Установка инструментов ещё не запускалась.";
     private string? _sketchDirectory;
     private string? _binPath;
 
@@ -105,6 +106,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public string BoardStatus => SelectedBoard.Status;
 
+    public string ToolchainProgress
+    {
+        get => _toolchainProgress;
+        private set => Set(ref _toolchainProgress, value);
+    }
+
     public string ToolchainStatus =>
         _toolchain.CanBuild && _toolchain.CanFlash
             ? "Arduino CLI + ESP32 Core 2.0.9 + esptool готовы"
@@ -171,18 +178,26 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         try
         {
             Status = "Установка инструментов";
+            ToolchainProgress = "Подготовка каталогов и проверка Arduino CLI...";
             Log("Начата подготовка автономного toolchain.");
             var provisioner = new ToolchainProvisioner(_processRunner);
-            _toolchain = await provisioner.ProvisionAsync(new Progress<string>(Log));
+            var progress = new Progress<string>(message =>
+            {
+                ToolchainProgress = message;
+                Log(message);
+            });
+            _toolchain = await provisioner.ProvisionAsync(progress);
             OnPropertyChanged(nameof(ToolchainStatus));
             RefreshCommandStates();
             Status = "Инструменты готовы";
-            Log("Базовый toolchain установлен. Автоматическая установка библиотек конкретных скетчей пока не реализована.");
+            ToolchainProgress = "Arduino CLI, ESP32 Core, esptool и библиотеки проверены.";
+            Log("Toolchain установлен и проверен.");
         }
         catch (Exception ex)
         {
             Status = "Ошибка установки инструментов";
-            Log($"ОШИБКА TOOLCHAIN: {ex.Message}");
+            ToolchainProgress = $"Ошибка: {ex.Message}";
+            Log($"ОШИБКА TOOLCHAIN: {ex}");
             MessageBox.Show(ex.Message, "ESP32 Factory — установка инструментов",
                 MessageBoxButton.OK, MessageBoxImage.Error);
             OnPropertyChanged(nameof(ToolchainStatus));
