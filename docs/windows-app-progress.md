@@ -2,52 +2,41 @@
 
 Development branch: `feature/windows-desktop-app`
 
-## Milestone 1 — application foundation
+## Implemented
 
-Implemented:
-- .NET 8 WPF desktop application project.
-- Dark main window with board, Flash capacity, COM port, operation cards, and log panel.
-- Board catalog entries for classic ESP32, ESP32-C3, and ESP32-S3.
-- COM-port enumeration and manual port selection.
-- Sketch (`.ino`) and BIN file pickers.
-- Core validation services for partition CSV alignment, overlap, Flash boundaries, and app-only BIN magic/slot size.
-- Initial unit tests and Windows CI workflow for test/build/publish.
-- Full sketch staging with validation and selected sketch-local `partitions.csv`.
-- Safe process execution using argument lists, output capture, and process-tree cancellation.
-- Arduino CLI compile/upload command builders.
+- .NET 8 WPF desktop application with a compact dark UI.
+- Board profiles for classic ESP32, ESP32-C3, and ESP32-S3; explicit Flash-size and partition CSV selection.
+- COM-port enumeration and manual selection.
+- Sketch and app-only BIN file pickers.
+- Full sketch-directory staging, including headers, sources, and resources; the selected partition table is staged as `partitions.csv`.
+- Partition validation for alignment, overlap, and Flash boundaries.
+- App-only image validation for ESP image magic and OTA-slot size.
+- Process runner with argument-safe invocation, output capture, and process-tree cancellation.
+- Arduino CLI compile/upload and esptool flash command builders.
+- Asynchronous workflows for Build & Flash, Flash BIN, and Factory Reset, with explicit destructive confirmation.
+- Factory Reset availability is restricted to classic ESP32 4 MB because the current Factory CI only produces those merged images. C3/S3 reset is disabled until matching images are built.
+- First-run toolchain setup UI and provisioning service:
+  - Downloads Arduino CLI 1.6.0 from its official GitHub release.
+  - Verifies the archive against the published SHA-256 digest before extraction.
+  - Creates an isolated Arduino CLI configuration under `%LOCALAPPDATA%\\ESP32Factory\\toolchain`.
+  - Installs Arduino ESP32 Core 2.0.9 and locates its esptool and `boot_app0.bin`.
+- Build and upload commands use the managed Arduino CLI configuration when it exists.
 
-## Milestone 2 — operation engine foundation
+## Not yet implemented / not yet verified
 
-Implemented on `feature/windows-desktop-app`:
-- Imported the current C3 and S3 partition CSV profiles from the repository's main branch.
-- Expanded board profile resolution for ESP32, ESP32-C3, and ESP32-S3 with explicit Flash-size validation.
-- Added deterministic mapping from board / Flash / layout to the exact partition CSV.
-- Added esptool command builders for app-only BIN writes, full Flash erase, and merged Factory image writes.
-- Added tests for board-profile mapping and esptool command construction.
-- Added toolchain discovery for app-local files, a managed toolchain directory, and the system Arduino15 installation.
-- Added support for passing an app-managed Arduino CLI configuration file to compile and upload commands.
-- Connected the WPF operation cards to asynchronous workflows:
-  - Build & Flash stages the complete sketch, validates the selected partition table, compiles with Arduino CLI, then uploads over the selected COM port.
-  - Flash BIN validates ESP image magic and OTA slot size, then writes `boot_app0.bin` and the app image to the same offsets used by the BAT flasher.
-  - Factory Reset requires a matching image, asks for destructive confirmation, erases Flash, then writes the merged image.
-- Corrected Factory Reset availability: the current Factory CI only produces merged images for classic ESP32 4 MB. C3 and S3 reset actions remain disabled until matching chip-specific images are built and packaged.
-- Operation buttons are enabled only when the required files, profile, and COM port are available. Missing toolchain/image files keep the relevant operation disabled.
-- The UI displays the detected toolchain state.
-
-## Remaining work
-
-- Add first-run toolchain provisioning: download/verify Arduino CLI and install the pinned ESP32 Core 2.0.9 plus required libraries from verified upstream sources.
-- Package app-local Arduino CLI, esptool, boot_app0, partition tables, and board-specific Factory images into a release bundle.
-- Add settings / toolchain repair page and persistent board/layout selection.
-- Improve COM-port identification and error classification.
-- Add cancellation/progress UI and structured operation logs.
-- Verify real serial flashing on classic ESP32, ESP32-C3, and ESP32-S3 hardware before marking each profile fully tested.
+- Automatic installation of pinned Arduino libraries from GitHub. The current provisioning action installs Arduino CLI and ESP32 Core only; project-specific libraries are not downloaded yet.
+- A dependency preflight that identifies missing libraries in a selected sketch.
+- Release packaging of the EXE, toolchain, partition CSVs, and matching Factory images.
+- Settings/repair page and persistent board/layout selection.
+- Detailed COM-port identification and classification of upload failures.
+- Visible progress bar and cancellation control in the UI.
+- Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
+- Factory images for C3 and S3.
 
 ## Safety constraints
 
-- Existing BAT workflows and Factory images remain untouched on `main`.
-- Desktop application work stays isolated on this branch until reviewed.
-- A board/Flash/layout combination must resolve to an exact CSV and matching Factory image before Factory Reset can run.
-- Factory Reset erases NVS and all existing firmware; the app asks for explicit confirmation.
-- The app never reports success unless the external process exits with code 0.
-- Physical hardware validation is not yet complete.
+- Existing BAT workflows and Factory images on `main` remain untouched.
+- Desktop application work stays isolated on `feature/windows-desktop-app`.
+- Factory Reset requires a matching image and explicit confirmation; it erases NVS and existing firmware.
+- The application reports success only after the external process exits successfully.
+- ElegantOTA is not injected into arbitrary user sketches. A sketch must include and initialize the OTA library itself.
