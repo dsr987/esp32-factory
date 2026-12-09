@@ -84,6 +84,8 @@
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
+                    <TextBlock Text="{Binding StorageStatus}" Foreground="{StaticResource MutedBrush}"
+                               FontSize="10" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
                 <Button Grid.Column="4" Content="↻" Width="42" Height="40" VerticalAlignment="Bottom"
                         Command="{Binding RefreshPortsCommand}" ToolTip="Обновить список COM-портов" />
