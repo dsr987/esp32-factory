@@ -1,19 +1,20 @@
 <Window x:Class="ESP32Factory.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="ESP32 Factory" Width="1040" Height="760"
-        MinWidth="900" MinHeight="660"
+        Title="ESP32 Factory" Width="1280" Height="820"
+        MinWidth="1280" MinHeight="820" MaxWidth="1280" MaxHeight="820"
+        ResizeMode="CanMinimize"
         Background="{StaticResource WindowBrush}"
         WindowStartupLocation="CenterScreen">
-    <Grid Margin="28">
+    <Grid Margin="24">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
-            <RowDefinition Height="190" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,24">
+        <Grid Grid.Row="0" Margin="0,0,0,18">
             <StackPanel>
                 <TextBlock Text="ESP32 FACTORY" FontSize="13" FontWeight="Bold"
                            Foreground="{StaticResource AccentBrush}" />
@@ -31,7 +32,7 @@
         </Grid>
 
         <Border Grid.Row="1" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
-                Padding="18" Margin="0,0,0,18">
+                Padding="18" Margin="0,0,0,14">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="1.25*" />
@@ -100,14 +101,14 @@
                             VerticalAlignment="Center" Command="{Binding InstallToolchainCommand}" />
                 </Grid>
             </Border>
-            <Grid Grid.Row="1" Margin="0,0,0,18">
+            <Grid Grid.Row="1" Margin="0,0,0,14">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
-                <Border Grid.Column="0" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
-                        Padding="18" Margin="0,0,10,0">
+                <Border Grid.Column="0" MinHeight="220" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
+                        Padding="16" Margin="0,0,10,0">
                     <StackPanel>
                         <TextBlock Text="01  /  BUILD" Foreground="{StaticResource AccentBrush}" FontSize="11"
                                    FontWeight="Bold" />
@@ -119,8 +120,8 @@
                                 Command="{Binding BuildFlashCommand}" IsEnabled="{Binding CanBuildFlash}" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="1" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
-                        Padding="18" Margin="5,0">
+                <Border Grid.Column="1" MinHeight="220" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
+                        Padding="16" Margin="5,0">
                     <StackPanel>
                         <TextBlock Text="02  /  FLASH" Foreground="{StaticResource AccentBrush}" FontSize="11"
                                    FontWeight="Bold" />
@@ -132,8 +133,8 @@
                                 Command="{Binding FlashBinCommand}" IsEnabled="{Binding CanFlashBin}" />
                     </StackPanel>
                 </Border>
-                <Border Grid.Column="2" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
-                        Padding="18" Margin="10,0,0,0">
+                <Border Grid.Column="2" MinHeight="220" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12"
+                        Padding="16" Margin="10,0,0,0">
                     <StackPanel>
                         <TextBlock Text="03  /  RECOVERY" Foreground="{StaticResource AccentBrush}" FontSize="11"
                                    FontWeight="Bold" />
@@ -153,7 +154,7 @@
                     </StackPanel>
                 </Border>
             </Grid>
-            <Border Grid.Row="2" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12" Padding="16">
+            <Border Grid.Row="2" MinHeight="140" Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="12" Padding="16">
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -172,7 +173,7 @@
             </Border>
         </Grid>
 
-        <DockPanel Grid.Row="3" Margin="0,16,0,0">
+        <DockPanel Grid.Row="3" Margin="0,12,0,0">
             <TextBlock Text="ESP32 Factory  •  operation engine preview"
                        Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" />
             <TextBlock Text="{Binding ToolchainStatus}" Foreground="{StaticResource MutedBrush}"
