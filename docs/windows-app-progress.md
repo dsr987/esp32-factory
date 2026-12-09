@@ -7,6 +7,8 @@ Development branch: `feature/windows-desktop-app`
 - .NET 8 WPF desktop application with a compact dark UI.
 - Board profiles for classic ESP32, ESP32-C3, and ESP32-S3; explicit Flash-size and partition CSV selection.
 - COM-port enumeration and manual selection.
+- Shared board settings expose Flash capacity and Basic/Extended partition layout; the selected layout is visible to Build & Flash, Flash BIN, and Factory Reset.
+- The selected profile reports the calculated OTA application-slot capacity.
 - Sketch and app-only BIN file pickers.
 - Pre-build dependency preflight scans sketch source/header files for unresolved `#include` headers against the sketch, packaged libraries, and managed ESP32 Core/library directories; reports missing headers before compilation. This is a heuristic check, with the compiler remaining authoritative.
 - Full sketch-directory staging, including headers, sources, and resources; the selected partition table is staged as `partitions.csv`.
@@ -16,6 +18,8 @@ Development branch: `feature/windows-desktop-app`
 - Arduino CLI compile/upload and esptool flash command builders.
 - Asynchronous workflows for Build & Flash, Flash BIN, and Factory Reset, with explicit destructive confirmation.
 - Factory Reset availability is restricted to classic ESP32 4 MB because the current Factory CI only produces those merged images. C3/S3 reset is disabled until matching images are built.
+- First-run toolchain setup/repair UI displays the current provisioning step and detailed failure diagnostics.
+- Managed toolchain discovery is isolated: when the managed Arduino CLI config is active, system-wide Arduino IDE packages are not incorrectly treated as installed in the managed data directory.
 - First-run toolchain setup UI and provisioning service:
   - Downloads Arduino CLI 1.6.0 from its official GitHub release; verifies the installed executable version and replaces mismatched/corrupt copies.
   - Verifies the archive against the published SHA-256 digest before extraction.
@@ -27,8 +31,9 @@ Development branch: `feature/windows-desktop-app`
 ## Not yet implemented / not yet verified
 
 - Cryptographic verification of downloaded library archive hashes against independently published expected digests. Source revisions are immutable commit-pinned and library manifests/required headers are validated, but archive SHA-256 values are currently logged rather than compared to a trusted checksum manifest.
+- Toolchain installation has not yet been validated on the user's Windows machine; CI only verifies compilation of the application, not the live download/install workflow.
 - Release packaging of the EXE, toolchain, partition CSVs, and matching Factory images.
-- Settings/repair page and persistent board/layout selection.
+- Dedicated settings/repair page and persistent board/layout selection.
 - Detailed COM-port identification and classification of upload failures.
 - Visible progress bar and cancellation control in the UI.
 - Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
