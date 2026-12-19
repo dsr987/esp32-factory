@@ -8,6 +8,7 @@ Development branch: `feature/windows-desktop-app`
 - Board profiles for classic ESP32, ESP32-C3, and ESP32-S3; explicit Flash-size and partition CSV selection.
 - COM-port enumeration and manual selection.
 - One-click device connection: esptool identifies ESP32 / ESP32-C3 / ESP32-S3 and reads Flash capacity; supported board and Flash profiles are selected automatically.
+- Device identification optionally invokes Espressif `espefuse summary --format json` when `espefuse.exe` is present beside the managed esptool; this is read-only and its output is shown in the connection status/log. Missing or unsupported espefuse does not block identification. No eFuse write/burn command is exposed.
 - Detection output parsing is covered by unit tests. PSRAM is deliberately not reported as detected yet; it requires a separate reliable diagnostic path.
 - Built-in Serial Monitor using .NET System.IO.Ports: selectable baud rate, receive/send, LF/CRLF/no line ending, timestamps, clear and TXT log export. It runs without Arduino IDE.
 - Shared board settings expose Flash capacity and Basic/Extended partition layout; the selected layout is visible to Build & Flash, Flash BIN, and Factory Reset.
