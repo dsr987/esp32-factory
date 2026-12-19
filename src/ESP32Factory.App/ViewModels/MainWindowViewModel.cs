@@ -33,6 +33,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private string? _binPath;
     private CancellationTokenSource? _operationCancellation;
     private bool _isBusy;
+    private string _deviceStatus = "Плата не подключена";
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
@@ -129,6 +130,10 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
 
     public string BoardStatus => SelectedBoard.Status;
 
+    public string DeviceStatus { get => _deviceStatus; private set => Set(ref _deviceStatus, value); }
+
+    public bool CanConnect => !IsBusy && !string.IsNullOrWhiteSpace(SelectedPort) && _toolchain.Esptool is not null;
+
     public string StorageStatus
     {
         get
@@ -202,6 +207,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     public ICommand InstallToolchainCommand { get; }
     public ICommand CancelOperationCommand { get; }
     public ICommand RefreshPortsCommand { get; }
+    public ICommand ConnectCommand { get; }
     public ICommand SelectSketchCommand { get; }
     public ICommand SelectBinCommand { get; }
     public ICommand BuildFlashCommand { get; }
@@ -224,6 +230,7 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         InstallToolchainCommand = new AsyncRelayCommand(InstallToolchainAsync, () => !IsBusy);
         CancelOperationCommand = new RelayCommand(CancelOperation, () => IsBusy);
         RefreshPortsCommand = new RelayCommand(RefreshPorts);
+        ConnectCommand = new AsyncRelayCommand(ConnectAsync, () => CanConnect);
         SelectSketchCommand = new RelayCommand(SelectSketch);
         SelectBinCommand = new RelayCommand(SelectBin);
         BuildFlashCommand = new AsyncRelayCommand(BuildFlashAsync, () => !IsBusy && CanBuildFlash);
@@ -238,6 +245,60 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
         Log("Настройки предыдущего сеанса восстановлены.");
         Log(ToolchainStatus + ".");
         Log("Поддерживаются профили ESP32, ESP32-C3 и ESP32-S3. Доступность действий зависит от файлов toolchain и Factory-образов.");
+    }
+
+    private async Task ConnectAsync()
+    {
+        if (!CanConnect || SelectedPort is null || _toolchain.Esptool is null) return;
+        var token = BeginOperation();
+        try
+        {
+            Status = "Определение платы";
+            DeviceStatus = $"Подключение к {SelectedPort}...";
+            var detector = new DeviceDetectionService(_processRunner);
+            var progress = new Progress<string>(message =>
+            {
+                DeviceStatus = message;
+                Log(message);
+            });
+            var detected = await detector.DetectAsync(_toolchain.Esptool, SelectedPort, progress, token);
+
+            var profile = BoardCatalog.GetRequired(detected.BoardId);
+            SelectedBoard = profile;
+            if (detected.FlashSizeMb is int flashSize && profile.FlashSizesMb.Contains(flashSize))
+            {
+                SelectedFlashSize = flashSize;
+                DeviceStatus = $"Подключено: {detected.Summary}. Профиль выбран автоматически.";
+            }
+            else if (detected.FlashSizeMb is int unsupported)
+            {
+                DeviceStatus = $"Чип {detected.Chip} обнаружен, но Flash {unsupported} MB не поддерживается текущим профилем.";
+            }
+            else
+            {
+                DeviceStatus = $"Чип {detected.Chip} обнаружен. Объём Flash не удалось определить — оставлено прежнее значение.";
+            }
+
+            Status = "Плата подключена";
+            Log($"Устройство: {detected.Chip}; Flash: {(detected.FlashSizeMb?.ToString() ?? "не определена")} MB; порт {SelectedPort}.");
+            Log("PSRAM автоматически не подтверждалась; её профиль будет определяться отдельной диагностикой.");
+            RefreshCommandStates();
+        }
+        catch (OperationCanceledException)
+        {
+            Status = "Подключение отменено";
+            DeviceStatus = "Подключение отменено.";
+            Log("Определение платы отменено.");
+        }
+        catch (Exception ex)
+        {
+            Status = "Не удалось подключиться";
+            DeviceStatus = ex.Message;
+            Log($"ОШИБКА ПОДКЛЮЧЕНИЯ: {ex.Message}");
+            MessageBox.Show(ex.Message, "ESP32 Factory — подключение",
+                MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { EndOperation(); }
     }
 
     private async Task InstallToolchainAsync()
@@ -543,10 +604,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
     private void RefreshCommandStates()
     {
         OnPropertyChanged(nameof(ToolchainStatus));
+        OnPropertyChanged(nameof(CanConnect));
         OnPropertyChanged(nameof(CanBuildFlash));
         OnPropertyChanged(nameof(CanFlashBin));
         OnPropertyChanged(nameof(CanFactoryReset));
         (InstallToolchainCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
+        (ConnectCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (BuildFlashCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (FlashBinCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
         (FactoryResetCommand as AsyncRelayCommand)?.RaiseCanExecuteChanged();
