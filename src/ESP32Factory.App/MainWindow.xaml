@@ -25,6 +25,7 @@
             <Border HorizontalAlignment="Right" VerticalAlignment="Center"
                     Background="{StaticResource PanelBrush}" BorderBrush="#2B3C50" BorderThickness="1" CornerRadius="10" Padding="14,9">
                 <StackPanel Orientation="Horizontal">
+                    <Button Content="Монитор порта" Click="OpenSerialMonitor_Click" Margin="0,0,12,0" Padding="12,7" />
                     <Ellipse Width="8" Height="8" Fill="#59C58A" Margin="0,0,8,0" />
                     <TextBlock Text="{Binding Status}" Foreground="{StaticResource MutedBrush}" />
                 </StackPanel>
@@ -87,8 +88,12 @@
                     <TextBlock Text="{Binding StorageStatus}" Foreground="{StaticResource MutedBrush}"
                                FontSize="10" Margin="0,4,0,0" TextWrapping="Wrap" />
                 </StackPanel>
-                <Button Grid.Column="4" Content="↻" Width="42" Height="40" VerticalAlignment="Bottom"
-                        Command="{Binding RefreshPortsCommand}" ToolTip="Обновить список COM-портов" />
+                <StackPanel Grid.Column="4" VerticalAlignment="Bottom">
+                    <Button Content="Подключить" Width="112" Height="40" Command="{Binding ConnectCommand}"
+                            IsEnabled="{Binding CanConnect}" />
+                    <Button Content="↻" Width="112" Height="28" Margin="0,5,0,0"
+                            Command="{Binding RefreshPortsCommand}" ToolTip="Обновить список COM-портов" />
+                </StackPanel>
             </Grid>
         </Border>
 
@@ -109,6 +114,8 @@
                     <StackPanel>
                         <TextBlock Text="{Binding BoardStatus}" Foreground="{StaticResource MutedBrush}"
                                    TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding DeviceStatus}" Foreground="{StaticResource AccentBrush}"
+                                   FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding ToolchainStatus}" Foreground="{StaticResource MutedBrush}"
                                    FontSize="11" Margin="0,5,0,0" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding ToolchainProgress}" Foreground="{StaticResource AccentBrush}"
