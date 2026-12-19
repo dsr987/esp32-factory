@@ -1,0 +1,53 @@
+<Window x:Class="ESP32Factory.App.SerialMonitorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="ESP32 Factory — Serial Monitor" Width="980" Height="680"
+        MinWidth="720" MinHeight="480" WindowStartupLocation="CenterOwner"
+        Background="{StaticResource WindowBrush}">
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <DockPanel Grid.Row="0" Margin="0,0,0,12">
+            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                <TextBlock Text="Порт" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBox x:Name="PortBox" Width="90" IsReadOnly="True" Margin="0,0,12,0" Padding="7"/>
+                <TextBlock Text="Скорость" Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <ComboBox x:Name="BaudBox" Width="125" SelectedIndex="4" Margin="0,0,12,0"
+                          Foreground="#000000" Background="#FFFFFF">
+                    <ComboBoxItem Content="9600"/><ComboBoxItem Content="19200"/>
+                    <ComboBoxItem Content="38400"/><ComboBoxItem Content="57600"/>
+                    <ComboBoxItem Content="115200"/><ComboBoxItem Content="230400"/>
+                    <ComboBoxItem Content="460800"/><ComboBoxItem Content="921600"/>
+                    <ComboBoxItem Content="2000000"/>
+                </ComboBox>
+                <Button x:Name="ConnectButton" Content="Подключить" Click="Connect_Click" Padding="14,7"/>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                <CheckBox x:Name="TimestampCheck" Content="Временные метки" IsChecked="True"
+                          Foreground="{StaticResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,14,0"/>
+                <Button Content="Очистить" Click="Clear_Click" Padding="12,7" Margin="0,0,8,0"/>
+                <Button Content="Сохранить лог" Click="Save_Click" Padding="12,7"/>
+            </StackPanel>
+        </DockPanel>
+        <TextBox x:Name="OutputBox" Grid.Row="1" IsReadOnly="True" AcceptsReturn="True"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                 TextWrapping="NoWrap" FontFamily="Cascadia Mono" FontSize="12"
+                 Background="#101820" Foreground="#D7E2EA" BorderBrush="#2B3C50"
+                 Padding="12"/>
+        <Grid Grid.Row="2" Margin="0,12,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <TextBox x:Name="InputBox" Grid.Column="0" Padding="9" VerticalContentAlignment="Center"
+                     KeyDown="Input_KeyDown" ToolTip="Команда для отправки в ESP32"/>
+            <ComboBox x:Name="LineEndingBox" Grid.Column="1" Width="90" SelectedIndex="2" Margin="8,0"
+                      Foreground="#000000" Background="#FFFFFF">
+                <ComboBoxItem Content="Нет"/><ComboBoxItem Content="LF"/><ComboBoxItem Content="CRLF"/>
+            </ComboBox>
+            <Button Grid.Column="2" Content="Отправить" Click="Send_Click" Padding="18,8"/>
+        </Grid>
+    </Grid>
+</Window>
