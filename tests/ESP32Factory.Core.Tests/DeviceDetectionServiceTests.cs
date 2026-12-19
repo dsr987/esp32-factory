@@ -1,4 +1,4 @@
-using ESP32Factory.App.Services;
+using ESP32Factory.Core.Services;
 
 namespace ESP32Factory.Core.Tests;
 
@@ -9,7 +9,7 @@ public class DeviceDetectionServiceTests
     [InlineData("Chip is ESP32-C3 (revision v0.4)", "esp32c3")]
     [InlineData("Chip is ESP32-D0WD-V3", "esp32")]
     public void ParseChipRecognizesSupportedFamilies(string output, string expected) =>
-        Assert.Equal(expected, DeviceDetectionService.ParseChip(output));
+        Assert.Equal(expected, DeviceOutputParser.ParseChip(output));
 
     [Theory]
     [InlineData("Detected flash size: 4MB", 4)]
@@ -18,5 +18,5 @@ public class DeviceDetectionServiceTests
     [InlineData("Detected flash size: 2MB", null)]
     [InlineData("Flash ID read successfully", null)]
     public void ParseFlashSizeOnlyReturnsSupportedCapacities(string output, int? expected) =>
-        Assert.Equal(expected, DeviceDetectionService.ParseFlashSize(output));
+        Assert.Equal(expected, DeviceOutputParser.ParseFlashSize(output));
 }
