@@ -10,4 +10,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = new MainWindowViewModel();
     }
+
+    private void OpenSerialMonitor_Click(object sender, RoutedEventArgs e)
+    {
+        var viewModel = DataContext as MainWindowViewModel;
+        var monitor = new SerialMonitorWindow(viewModel?.SelectedPort) { Owner = this };
+        monitor.Show();
+    }
 }
