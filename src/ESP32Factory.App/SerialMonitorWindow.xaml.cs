@@ -81,7 +81,7 @@ public partial class SerialMonitorWindow : Window
         {
             var data = _serialPort.ReadExisting();
             if (string.IsNullOrEmpty(data)) return;
-            Dispatcher.BeginInvoke(() =>
+            Dispatcher.InvokeAsync(() =>
             {
                 if (_closing) return;
                 var text = TimestampCheck.IsChecked == true
