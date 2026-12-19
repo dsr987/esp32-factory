@@ -261,26 +261,27 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 DeviceStatus = message;
                 Log(message);
             });
-            var detected = await detector.DetectAsync(_toolchain.Esptool, SelectedPort, progress, token);
+            var detected = await detector.DetectAsync(_toolchain.Esptool, _toolchain.Espefuse, SelectedPort, progress, token);
 
             var profile = BoardCatalog.GetRequired(detected.BoardId);
             SelectedBoard = profile;
             if (detected.FlashSizeMb is int flashSize && profile.FlashSizesMb.Contains(flashSize))
             {
                 SelectedFlashSize = flashSize;
-                DeviceStatus = $"Подключено: {detected.Summary}. Профиль выбран автоматически.";
+                DeviceStatus = $"Подключено: {detected.Summary}. Профиль выбран автоматически.\\n{FormatEfuseSummary(detected.EfuseSummary)}";
             }
             else if (detected.FlashSizeMb is int unsupported)
             {
-                DeviceStatus = $"Чип {detected.Chip} обнаружен, но Flash {unsupported} MB не поддерживается текущим профилем.";
+                DeviceStatus = $"Чип {detected.Chip} обнаружен, но Flash {unsupported} MB не поддерживается текущим профилем.\\n{FormatEfuseSummary(detected.EfuseSummary)}";
             }
             else
             {
-                DeviceStatus = $"Чип {detected.Chip} обнаружен. Объём Flash не удалось определить — оставлено прежнее значение.";
+                DeviceStatus = $"Чип {detected.Chip} обнаружен. Объём Flash не удалось определить — оставлено прежнее значение.\\n{FormatEfuseSummary(detected.EfuseSummary)}";
             }
 
             Status = "Плата подключена";
             Log($"Устройство: {detected.Chip}; Flash: {(detected.FlashSizeMb?.ToString() ?? "не определена")} MB; порт {SelectedPort}.");
+            Log("Результат eFuse (только чтение): " + FormatEfuseSummary(detected.EfuseSummary));
             Log("PSRAM автоматически не подтверждалась; её профиль будет определяться отдельной диагностикой.");
             RefreshCommandStates();
         }
@@ -299,6 +300,12 @@ public sealed class MainWindowViewModel : INotifyPropertyChanged
                 MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         finally { EndOperation(); }
+    }
+
+    private static string FormatEfuseSummary(string summary)
+    {
+        var compact = string.Join(" ", summary.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return compact.Length <= 900 ? $"eFuse: {compact}" : $"eFuse: {compact[..900]}…";
     }
 
     private async Task InstallToolchainAsync()
