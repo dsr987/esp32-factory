@@ -7,6 +7,9 @@ Development branch: `feature/windows-desktop-app`
 - .NET 8 WPF desktop application with a compact dark UI.
 - Board profiles for classic ESP32, ESP32-C3, and ESP32-S3; explicit Flash-size and partition CSV selection.
 - COM-port enumeration and manual selection.
+- One-click device connection: esptool identifies ESP32 / ESP32-C3 / ESP32-S3 and reads Flash capacity; supported board and Flash profiles are selected automatically.
+- Detection output parsing is covered by unit tests. PSRAM is deliberately not reported as detected yet; it requires a separate reliable diagnostic path.
+- Built-in Serial Monitor using .NET System.IO.Ports: selectable baud rate, receive/send, LF/CRLF/no line ending, timestamps, clear and TXT log export. It runs without Arduino IDE.
 - Shared board settings expose Flash capacity and Basic/Extended partition layout; the selected layout is visible to Build & Flash, Flash BIN, and Factory Reset.
 - The selected profile reports the calculated OTA application-slot capacity.
 - Sketch and app-only BIN file pickers.
@@ -39,7 +42,8 @@ Development branch: `feature/windows-desktop-app`
 - Toolchain installation has not yet been validated on the user's Windows machine; CI only verifies compilation of the application, not the live download/install workflow.
 - First end-to-end execution of the new portable ZIP on the user's Windows machine, including the first-run toolchain download/install.
 - Dedicated settings/repair page; persistent core board/layout/file/port selection is implemented, but settings editing/export/import is not.
-- Detailed COM-port identification and classification of upload failures.
+- More detailed USB-UART bridge identification and classification of upload failures.
+- Automatic PSRAM detection and ESP32-S3 N16R8 build configuration.
 - Determinate per-stage percentage progress for compile and flashing; the current UI shows activity state and supports cancellation.
 - Physical serial-flash validation on classic ESP32, ESP32-C3, and ESP32-S3 hardware.
 
