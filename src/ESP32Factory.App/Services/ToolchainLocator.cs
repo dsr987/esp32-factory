@@ -5,6 +5,7 @@ namespace ESP32Factory.App.Services;
 public sealed record ToolchainPaths(
     string? ArduinoCli,
     string? Esptool,
+    string? Espefuse,
     string? BootApp0,
     string? ArduinoConfigFile,
     string? Esp32CoreDirectory,
@@ -55,6 +56,19 @@ public static class ToolchainLocator
             : FindLatest(Path.Combine(systemData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe")
               ?? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "esptool.exe");
 
+        var espefuse = FirstExisting(
+            Path.Combine(appRoot, "tools", "espefuse.exe"),
+            Path.Combine(localRoot, "espefuse.exe"),
+            esptool is null ? string.Empty : Path.Combine(Path.GetDirectoryName(esptool)!, "espefuse.exe"));
+
+        if (espefuse is null)
+        {
+            espefuse = usesManagedConfig
+                ? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "espefuse.exe")
+                : FindLatest(Path.Combine(systemData, "packages", "esp32", "tools", "esptool_py"), "espefuse.exe")
+                  ?? FindLatest(Path.Combine(managedData, "packages", "esp32", "tools", "esptool_py"), "espefuse.exe");
+        }
+
         var bootApp0 = FirstExisting(
             Path.Combine(appRoot, "tools", "boot_app0.bin"),
             Path.Combine(localRoot, "boot_app0.bin"));
@@ -66,6 +80,7 @@ public static class ToolchainLocator
         return new ToolchainPaths(
             cli,
             esptool,
+            espefuse,
             bootApp0,
             configFile,
             core,
@@ -73,7 +88,7 @@ public static class ToolchainLocator
     }
 
     private static string? FirstExisting(params string[] paths) =>
-        paths.FirstOrDefault(File.Exists);
+        paths.FirstOrDefault(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path));
 
     private static string? FirstExistingDirectory(params string[] paths) =>
         paths.FirstOrDefault(Directory.Exists);
